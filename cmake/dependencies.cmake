@@ -251,6 +251,30 @@ function(fetch_imguizmo)
 endfunction()
 
 # ##############################################################################
+# ImPlot (depends on ImGui)
+# ##############################################################################
+function(fetch_implot)
+  if(TARGET implot)
+    return()
+  endif()
+
+  block()
+    _fetch_begin("ImPlot")
+
+    _declare_dep(
+      implot
+      "https://github.com/epezent/implot.git"
+      "v1.1"
+      PATCH_FILE "${PATCHES_DIR}/implot.patch"
+    )
+
+    FetchContent_MakeAvailable(implot)
+
+    _fetch_end()
+  endblock()
+endfunction()
+
+# ##############################################################################
 # nlohmann/json
 # ##############################################################################
 function(fetch_nlohmann_json)

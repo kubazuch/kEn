@@ -11,6 +11,7 @@ fetch_glfw()
 fetch_spdlog()
 fetch_imgui()
 fetch_imguizmo()
+fetch_implot()
 fetch_glad()
 fetch_assimp()
 fetch_stb()
@@ -35,7 +36,7 @@ endif()
 
 configure_library(
     NAME kEn
-    DEPS_PUBLIC mEn glfw spdlog imgui imguizmo glad assimp stb nfd mikktspace
+    DEPS_PUBLIC mEn glfw spdlog imgui imguizmo implot glad assimp stb nfd mikktspace
     COMPILE_DEFINITIONS
         GLFW_INCLUDE_NONE
         STB_IMAGE_IMPLEMENTATION

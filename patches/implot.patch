@@ -1,0 +1,64 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 0000000..e6660e7
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,14 @@
++cmake_minimum_required(VERSION 3.20)
++
++project(implot)
++message(STATUS "Configuring " ${PROJECT_NAME})
++
++set(CMAKE_CXX_STANDARD 11)
++set(CMAKE_DISABLE_IN_SOURCE_BUILD TRUE)
++
++file(GLOB IMPLOT_SOURCE_FILES
++  "src/implot/*.cpp")
++
++add_library(${PROJECT_NAME} STATIC ${IMPLOT_SOURCE_FILES})
++target_link_libraries(${PROJECT_NAME} PUBLIC imgui)
++target_include_directories(${PROJECT_NAME} PUBLIC src)
+diff --git a/implot.cpp b/src/implot/implot.cpp
+similarity index 100%
+rename from implot.cpp
+rename to src/implot/implot.cpp
+diff --git a/implot.h b/src/implot/implot.h
+similarity index 99%
+rename from implot.h
+rename to src/implot/implot.h
+index e1cc527..5df09e4 100644
+--- a/implot.h
++++ b/src/implot/implot.h
+@@ -46,7 +46,7 @@
+ // [SECTION] Obsolete API
+ 
+ #pragma once
+-#include "imgui.h"
++#include <imgui/imgui.h>
+ #ifndef IMGUI_DISABLE
+ 
+ //-----------------------------------------------------------------------------
+diff --git a/implot_demo.cpp b/src/implot/implot_demo.cpp
+similarity index 100%
+rename from implot_demo.cpp
+rename to src/implot/implot_demo.cpp
+diff --git a/implot_internal.h b/src/implot/implot_internal.h
+similarity index 99%
+rename from implot_internal.h
+rename to src/implot/implot_internal.h
+index b32e06d..282ff89 100644
+--- a/implot_internal.h
++++ b/src/implot/implot_internal.h
+@@ -38,7 +38,7 @@
+ 
+ #ifndef IMGUI_DISABLE
+ #include <time.h>
+-#include "imgui_internal.h"
++#include <imgui/imgui_internal.h>
+ 
+ // Support for pre-1.84 versions. ImPool's GetSize() -> GetBufSize()
+ #if (IMGUI_VERSION_NUM < 18303)
+diff --git a/implot_items.cpp b/src/implot/implot_items.cpp
+similarity index 100%
+rename from implot_items.cpp
+rename to src/implot/implot_items.cpp

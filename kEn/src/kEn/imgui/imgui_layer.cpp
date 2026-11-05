@@ -3,6 +3,7 @@
 #include <GLFW/glfw3.h>
 #include <imgui/imgui.h>
 #include <imgui/imgui_impl_glfw.h>
+#include <implot/implot.h>
 
 #include <kEn/core/application.hpp>
 #include <kEn/core/layer.hpp>
@@ -32,6 +33,7 @@ void ImguiLayer::on_attach() {
   // Setup Dear ImGui context
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
+  ImPlot::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;    // Enable Keyboard Controls
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;        // Enable Docking
@@ -60,6 +62,7 @@ void ImguiLayer::on_detach() {
   ImguiBackend::set_instance(nullptr);
   backend_->shutdown();
   backend_.reset();
+  ImPlot::DestroyContext();
   ImGui::DestroyContext();
 }
 

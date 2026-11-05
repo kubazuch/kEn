@@ -24,7 +24,7 @@ The project structure originates from [resin](https://github.com/gizmokis/resin)
 - Ninja (recommended for dev builds)
 
 All other dependencies are fetched automatically via CMake's `FetchContent`:
-[GLAD](https://github.com/Dav1dde/glad) v2.0.8 (OpenGL 4.6), [GLFW](https://github.com/glfw/glfw) 3.4, [ImGui](https://github.com/ocornut/imgui) 1.92.6-docking, [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) 1.83, [assimp](https://github.com/assimp/assimp) 6.0.4, [nativefiledialog-extended](https://github.com/btzy/nativefiledialog-extended) 1.3.0, [spdlog](https://github.com/gabime/spdlog) 1.17.0, [stb](https://github.com/nothings/stb)
+[GLAD](https://github.com/Dav1dde/glad) v2.0.8 (OpenGL 4.6), [GLFW](https://github.com/glfw/glfw) 3.4, [ImGui](https://github.com/ocornut/imgui) 1.92.6-docking, [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) 1.83, [ImPlot](https://github.com/epezent/implot) 1.1, [assimp](https://github.com/assimp/assimp) 6.0.4, [nativefiledialog-extended](https://github.com/btzy/nativefiledialog-extended) 1.3.0, [spdlog](https://github.com/gabime/spdlog) 1.17.0, [stb](https://github.com/nothings/stb)
 
 ## Building
 
