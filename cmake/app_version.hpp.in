@@ -1,0 +1,27 @@
+#pragma once
+
+#include <format>
+#include <string>
+#include <string_view>
+
+namespace version {
+
+// MAJOR.MINOR.PATCH of the latest annotated vX.Y.Z tag reachable at configure time; "0.0.0" without one.
+inline constexpr std::string_view kVersion = "@CMAKE_PROJECT_VERSION@";
+// True when the configured commit is exactly that tag and has no uncommitted changes.
+inline constexpr bool kIsStable = @APP_IS_STABLE@;
+// `git describe --always --dirty` at configure time, e.g. "v1.1.1-3-gabc1234"; empty without git.
+inline constexpr std::string_view kGitDescribe = "@APP_GIT_DESCRIBE@";
+
+// kVersion for a tagged build; otherwise kGitDescribe, or "<kVersion> (unstable)" without git.
+inline std::string label() {
+  if (kIsStable) {
+    return std::string(kVersion);
+  }
+  if (!kGitDescribe.empty()) {
+    return std::string(kGitDescribe);
+  }
+  return std::format("{} (unstable)", kVersion);
+}
+
+}  // namespace version
