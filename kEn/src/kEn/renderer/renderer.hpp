@@ -5,6 +5,8 @@
 #include <mEn.hpp>
 #include <mEn/vec3.hpp>
 
+#include <kEn/core/core.hpp>
+#include <kEn/core/scoped_instance.hpp>
 #include <kEn/core/transform.hpp>
 #include <kEn/renderer/framebuffer.hpp>
 #include <kEn/renderer/render_context.hpp>
@@ -54,20 +56,20 @@ class Renderer {
    * Lights are retained across frames; they are not cleared by end_scene(). Register each light once
    * (e.g. at scene setup), not every frame.
    */
-  static void add_light(PointLight& light) { scene_data_->point_lights.push_back(&light); }
+  static void add_light(PointLight& light) { scene_data().point_lights.push_back(&light); }
   /** @copydoc add_light(PointLight&) */
-  static void add_light(DirectionalLight& light) { scene_data_->directional_lights.push_back(&light); }
+  static void add_light(DirectionalLight& light) { scene_data().directional_lights.push_back(&light); }
   /** @copydoc add_light(PointLight&) */
-  static void add_light(SpotLight& light) { scene_data_->spot_lights.push_back(&light); }
+  static void add_light(SpotLight& light) { scene_data().spot_lights.push_back(&light); }
 
   /** @brief Unregister a light registered with add_light(); a light that is not registered is ignored. */
-  static void remove_light(const PointLight& light) { std::erase(scene_data_->point_lights, &light); }
+  static void remove_light(const PointLight& light) { std::erase(scene_data().point_lights, &light); }
   /** @copydoc remove_light(const PointLight&) */
-  static void remove_light(const DirectionalLight& light) { std::erase(scene_data_->directional_lights, &light); }
+  static void remove_light(const DirectionalLight& light) { std::erase(scene_data().directional_lights, &light); }
   /** @copydoc remove_light(const PointLight&) */
-  static void remove_light(const SpotLight& light) { std::erase(scene_data_->spot_lights, &light); }
+  static void remove_light(const SpotLight& light) { std::erase(scene_data().spot_lights, &light); }
   /** @brief Set the scene ambient light colour applied to all lit submissions. */
-  static void set_ambient(const mEn::Vec3& ambient) { scene_data_->ambient = ambient; }
+  static void set_ambient(const mEn::Vec3& ambient) { scene_data().ambient = ambient; }
 
   /**
    * @brief Upload light and ambient uniforms to a shader.
@@ -128,7 +130,25 @@ class Renderer {
     mEn::Vec3 ambient{};
   };
 
-  static std::unique_ptr<SceneData> scene_data_;
+  /** @brief The state of the current @ref Scope. */
+  [[nodiscard]] static SceneData& scene_data() { return ScopedInstance<SceneData>::get(); }
+
+ public:
+  /**
+   * @brief Owns the state behind the static functions, which may only be called while a Scope exists.
+   *
+   * The Application holds one. Create one yourself only to use the Renderer without an Application.
+   */
+  class Scope final {
+   public:
+    Scope() : instance_(data_) {}
+    ~Scope() = default;
+    DELETE_COPY_MOVE(Scope);
+
+   private:
+    SceneData data_;
+    ScopedInstance<SceneData> instance_;
+  };
 };
 
 }  // namespace kEn

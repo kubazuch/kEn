@@ -238,16 +238,14 @@ class GameObject {
    * @brief Looks up a live GameObject by typed ID.
    * @return Pointer to the object, or nullptr if the ID is no longer valid.
    */
-  [[nodiscard]] static GameObject* find_by_id(const IdView<GameObject>& id) {
-    return game_object_registry_.get(id.handle());
-  }
+  [[nodiscard]] static GameObject* find_by_id(const IdView<GameObject>& id) { return registry().get(id.handle()); }
 
   /**
    * @brief Looks up a live ID by raw numeric index.
    * @return The view for the current ID, or @c std::nullopt.
    */
   [[nodiscard]] static std::optional<IdView<GameObject>> from_raw_id(uint32_t index) {
-    return game_object_registry_.from_raw_id(index);
+    return registry().from_raw_id(index);
   }
 
   /**
@@ -255,7 +253,7 @@ class GameObject {
    * @return Pointer to the object, or nullptr if the index is unoccupied.
    */
   [[nodiscard]] static GameObject* find_by_id(uint32_t index) {
-    const auto view = game_object_registry_.from_raw_id(index);
+    const auto view = registry().from_raw_id(index);
     return view ? view->get() : nullptr;
   }
 
@@ -266,7 +264,8 @@ class GameObject {
  private:
   GameComponent& add_component(std::unique_ptr<GameComponent> to_add);
 
-  static Registry<GameObject> game_object_registry_;
+  /** @brief The registry of all GameObjects, created on first use and thus destroyed after every static GameObject. */
+  static Registry<GameObject>& registry();
 
   kEn::Transform transform_;
 

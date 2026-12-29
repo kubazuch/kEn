@@ -352,4 +352,6 @@ class Sandbox : public kEn::Application {
 
 }  // namespace
 
-kEn::Application* kEn::create_application(std::vector<std::string_view> /*args*/) { return new Sandbox(); }  // NOLINT
+std::unique_ptr<kEn::Application> kEn::create_application(std::vector<std::string_view> /*args*/) {  // NOLINT
+  return std::make_unique<Sandbox>();
+}

@@ -8,11 +8,13 @@
 
 #include <kEn/core/core.hpp>
 #include <kEn/core/layer_stack.hpp>
+#include <kEn/core/scoped_instance.hpp>
 #include <kEn/core/timestep.hpp>
 #include <kEn/core/window.hpp>
 #include <kEn/event/application_events.hpp>
 #include <kEn/event/event.hpp>
 #include <kEn/renderer/device.hpp>
+#include <kEn/renderer/renderer.hpp>
 
 /** @file
  *  @ingroup ken
@@ -21,6 +23,7 @@
 namespace kEn {
 
 class ImguiLayer;
+class ModelCache;
 
 /** @brief Configuration parameters for the Application.
  *
@@ -67,7 +70,7 @@ class Application {
    */
   explicit Application(ApplicationSpec spec = {});
 
-  virtual ~Application() = default;
+  virtual ~Application();
 
   /** @brief Runs the main loop until the window is closed.
    *
@@ -96,10 +99,14 @@ class Application {
   /** @brief Returns the internal ImGui overlay layer (input capture + backend lifecycle). */
   ImguiLayer& imgui_layer() const { return *imgui_layer_; }
 
+  /** @brief Returns the models loaded with Model::load(). */
+  [[nodiscard]] ModelCache& model_cache() const { return *model_cache_; }
+
   /** @brief Returns the global Application singleton.
-   *  @pre An Application instance must have been constructed.
+   *  @pre An Application exists; asserted. Valid until its last member is destroyed, so layers may use it in
+   *       Layer::on_detach() and in their destructors.
    */
-  static Application& instance() { return *instance_; }
+  static Application& instance() { return ScopedInstance<Application>::get(); }
 
   /** @brief Frames per second measured over the last completed wall-clock second. */
   [[nodiscard]] uint16_t fps() const { return fps_; }
@@ -129,8 +136,12 @@ class Application {
    */
   void window_event_handler(BaseEvent& e);
 
+  // Destroyed bottom to top: the layers first, then everything they use, and GPU resources before the device
+  ScopedInstance<Application> scoped_instance_{*this};
   std::unique_ptr<Window> window_;
   std::unique_ptr<Device> device_;
+  std::unique_ptr<ModelCache> model_cache_;
+  Renderer::Scope renderer_scope_;
   ImguiLayer* imgui_layer_ = nullptr;
   EventDispatcher dispatcher_;
   bool running_   = true;
@@ -140,8 +151,6 @@ class Application {
   ApplicationSpec spec_;
   duration_t time_{};
   uint16_t fps_ = 0, tps_ = 0;
-
-  static Application* instance_;
 };
 
 /** @brief Convenience accessor -- returns the GPU device of the current application.
@@ -155,11 +164,10 @@ inline Device& device() { return Application::instance().device(); }
 /** @brief Factory function that the client application must define.
  *
  *  Called from main() (defined in entry_point.hpp) to create the concrete
- *  Application subclass.  The returned pointer is wrapped in a unique_ptr
- *  and ownership is managed by the runtime.
+ *  Application subclass, which main() runs and destroys.
  *
  *  @param args  Command-line arguments forwarded from @c main().
- *  @return      Heap-allocated Application subclass instance.
+ *  @return      The application, e.g. `std::make_unique<MyApp>()`.
  */
-Application* create_application(std::vector<std::string_view> args);
+std::unique_ptr<Application> create_application(std::vector<std::string_view> args);
 }  // namespace kEn

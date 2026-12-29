@@ -8,18 +8,21 @@
 
 namespace kEn {
 
+class ImguiBackend;
+class Window;
+
 /**
  * @brief RAII guard for a single Dear ImGui render frame.
  *
- * Construction calls the active ImguiBackend's new_frame(), then ImGui::NewFrame()
+ * Construction calls the ImguiBackend's new_frame(), then ImGui::NewFrame()
  * and ImGuizmo::BeginFrame() to start the frame.
  * Destruction calls ImGui::Render() and delegates final draw submission to the
- * active ImguiBackend's render().
+ * ImguiBackend's render().
  *
  * Usage:
  * @code
  *   {
- *     ImguiFrame frame;
+ *     const ImguiFrame frame(backend, window);
  *     for (auto& layer : layer_stack_) layer->on_imgui();
  *   }  // frame is rendered here
  * @endcode
@@ -30,8 +33,12 @@ namespace kEn {
  */
 class ImguiFrame {
  public:
-  /** @brief Starts the Dear ImGui frame. Must be followed by a matching destructor before the next frame. */
-  ImguiFrame();
+  /**
+   * @brief Starts the Dear ImGui frame. Must be followed by a matching destructor before the next frame.
+   * @param backend  Backend that draws the frame.
+   * @param window   Window the frame is drawn to.
+   */
+  ImguiFrame(ImguiBackend& backend, const Window& window);
 
   /** @brief Finalizes and renders the accumulated Dear ImGui draw data.
    *  @note Updates `ImGuiIO::DisplaySize` from the current window dimensions before rendering.
@@ -39,6 +46,10 @@ class ImguiFrame {
   ~ImguiFrame();
 
   DELETE_COPY_MOVE(ImguiFrame);
+
+ private:
+  ImguiBackend& backend_;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
+  const Window& window_;   // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
 
 }  // namespace kEn

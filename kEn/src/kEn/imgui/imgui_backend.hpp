@@ -18,9 +18,7 @@ namespace kEn {
  * responsibility of each concrete implementation since they are tied to the
  * renderer init path (e.g. `ImGui_ImplOpenGL3_Init()`).
  *
- * Obtain the active instance via ImguiBackend::instance() after ImguiLayer
- * has attached. ImguiLayer owns the lifetime of the backend object and registers
- * it as the active instance on attach / clears it on detach.
+ * Owned by ImguiLayer from attach to detach.
  */
 class ImguiBackend {
  public:
@@ -34,15 +32,6 @@ class ImguiBackend {
   virtual void new_frame() = 0;
   /** @brief Submits accumulated draw data and handles multi-viewport rendering. */
   virtual void render() = 0;
-
-  /** @brief Returns the active backend. Asserts if none is registered. */
-  [[nodiscard]] static ImguiBackend& instance();
-
-  /** @brief Called by ImguiLayer on attach/detach to register or clear the active instance. */
-  static void set_instance(ImguiBackend* backend);
-
- private:
-  static ImguiBackend* instance_;
 };
 
 }  // namespace kEn

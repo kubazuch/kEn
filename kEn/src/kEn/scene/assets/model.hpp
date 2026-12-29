@@ -91,7 +91,7 @@ class Model {
   /**
    * @brief Return a cached @c Model, loading it on first access.
    *
-   * Looks up @p path in a process-wide cache.  On a cache miss the model is
+   * Looks up @p path in the @ref ModelCache of the current Application.  On a cache miss the model is
    * constructed and inserted before being returned.  A failed construction
    * does not pollute the cache.
    *
@@ -112,11 +112,27 @@ class Model {
   void process_node(aiNode* node, const aiScene* scene, const SamplerDesc& sampler,
                     const std::filesystem::path& directory);
 
-  // TODO(kuzu): move towards central asset manager
-  static std::unordered_map<std::filesystem::path, std::shared_ptr<Model>> loaded_resources_;
-
   std::vector<Mesh> opaque_meshes_;
   std::vector<Mesh> transparent_meshes_;
+};
+
+/**
+ * @brief Models loaded by @ref Model::load(), keyed by path.
+ *
+ * Owned by the Application and destroyed before its Device, because models hold GPU resources.
+ */
+// TODO(kuzu): move towards central asset manager
+class ModelCache final {
+ public:
+  ModelCache()  = default;
+  ~ModelCache() = default;
+  DELETE_COPY_MOVE(ModelCache);
+
+  /** @brief Returns the cached model or loads it; see @ref Model::load(). */
+  std::shared_ptr<Model> load(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs);
+
+ private:
+  std::unordered_map<std::filesystem::path, std::shared_ptr<Model>> models_;
 };
 
 }  // namespace kEn

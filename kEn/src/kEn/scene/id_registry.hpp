@@ -78,6 +78,8 @@ class Registry {
    * @param capacity Total number of slots. Fixed for the lifetime of the registry.
    */
   explicit Registry(uint32_t capacity) : capacity_(capacity) {
+    // The destructor logs: creating the logger first makes it outlive a registry with static storage
+    Log::core_logger();
     slots_.resize(capacity_);
     free_.reserve(capacity_);
     for (uint32_t i = capacity_; i > 0; --i) {

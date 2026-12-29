@@ -3,13 +3,17 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <ranges>
 #include <utility>
+
+#include <kEn/core/layer.hpp>
 
 namespace kEn {
 LayerStack::~LayerStack() {
-  for (const auto& layer : layers_) {
-    layer->on_detach();
-  }
+  const auto first_overlay = layers_.begin() + static_cast<std::ptrdiff_t>(last_layer_index_);
+  const auto detach        = [](const auto& layer) { layer->on_detach(); };
+  std::ranges::for_each(std::ranges::subrange(layers_.begin(), first_overlay) | std::views::reverse, detach);
+  std::ranges::for_each(std::ranges::subrange(first_overlay, layers_.end()) | std::views::reverse, detach);
 }
 
 void LayerStack::push_layer(std::unique_ptr<Layer> layer) {

@@ -38,7 +38,12 @@ class LayerStack {
  public:
   LayerStack() = default;
 
-  /** @brief Calls on_detach() on every remaining layer in order, then destroys them. */
+  /**
+   * @brief Calls on_detach() on every remaining layer, then destroys them.
+   *
+   * Regular layers detach first, last to first, then overlays, last to first. ImguiLayer is the first overlay of an
+   * Application, so every other layer detaches while the Dear ImGui context still exists.
+   */
   ~LayerStack();
 
   /**

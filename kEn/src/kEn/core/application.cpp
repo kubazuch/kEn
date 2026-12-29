@@ -7,7 +7,6 @@
 #include <ranges>
 #include <utility>
 
-#include <kEn/core/assert.hpp>
 #include <kEn/core/layer.hpp>
 #include <kEn/core/profile.hpp>
 #include <kEn/core/timestep.hpp>
@@ -18,13 +17,11 @@
 #include <kEn/imgui/imgui_frame.hpp>
 #include <kEn/imgui/imgui_layer.hpp>
 #include <kEn/renderer/device.hpp>
+#include <kEn/scene/assets/model.hpp>
 
 namespace kEn {
-Application* Application::instance_ = nullptr;
 
 Application::Application(ApplicationSpec spec) : spec_(std::move(spec)) {
-  KEN_CORE_ASSERT(!instance_, "App already exists!");
-  instance_ = this;
   KEN_PROFILE_THREAD("Main");
 
   WindowProperties win_props{spec_.title, spec_.window_width, spec_.window_height};
@@ -38,6 +35,7 @@ Application::Application(ApplicationSpec spec) : spec_(std::move(spec)) {
 
   device_ = Device::create(spec_.api, window_->native_window(), spec_.enable_debug);
   window_->set_vsync(true);
+  model_cache_ = std::make_unique<ModelCache>();
 
   auto imgui_layer = std::make_unique<ImguiLayer>();
   imgui_layer_     = imgui_layer.get();
@@ -46,6 +44,8 @@ Application::Application(ApplicationSpec spec) : spec_(std::move(spec)) {
     push_overlay(std::make_unique<DebugLayer>());
   }
 }
+
+Application::~Application() = default;
 
 void Application::push_layer(std::unique_ptr<Layer> layer) { layer_stack_.push_layer(std::move(layer)); }
 
@@ -119,7 +119,7 @@ void Application::render(double alpha) {
     {
       KEN_PROFILE_SCOPE("ImGui");
       KEN_PROFILE_GPU_SCOPE("ImGui");
-      const ImguiFrame frame;
+      const ImguiFrame frame(imgui_layer_->backend(), *window_);
 
       for (const auto& layer : layer_stack_) {
         KEN_PROFILE_SCOPE_DYNAMIC(layer->name().c_str());

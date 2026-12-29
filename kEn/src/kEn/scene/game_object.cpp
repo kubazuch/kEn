@@ -21,11 +21,14 @@
 
 namespace kEn {
 
-Registry<GameObject> GameObject::game_object_registry_(GameObject::kMaxGameObjects);
+Registry<GameObject>& GameObject::registry() {
+  static Registry<GameObject> instance(kMaxGameObjects);
+  return instance;
+}
 
 GameObject::GameObject(mEn::Vec3 pos, mEn::Quat rot, mEn::Vec3 scale, std::string_view name)
-    : transform_(pos, rot, scale), id_(game_object_registry_), name_(name) {
-  game_object_registry_.bind(id_.handle(), this);
+    : transform_(pos, rot, scale), id_(registry()), name_(name) {
+  registry().bind(id_.handle(), this);
 }
 
 GameObject::~GameObject() {

@@ -5,6 +5,8 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 #ifdef TRACY_ENABLE
@@ -84,38 +86,27 @@ std::vector<spdlog::sink_ptr> make_sinks() {
 #endif
 }
 
+spdlog::logger make_logger(std::string name) {
+  const auto sinks = make_sinks();
+  spdlog::logger logger(std::move(name), sinks.begin(), sinks.end());
+#ifdef KEN_DEBUG_BUILD
+  logger.set_level(spdlog::level::trace);
+#else
+  logger.set_level(spdlog::level::warn);
+#endif
+  return logger;
+}
+
 }  // namespace
 
 spdlog::logger& Log::core_logger() {
-  // intentionally leaked (never destroyed): static destructors (e.g. Registry) may still log during exit
-  static auto* const kInstance = [] {
-    const auto sinks = make_sinks();
-    auto* logger = new spdlog::logger("kEn", sinks.begin(), sinks.end());  // NOLINT(cppcoreguidelines-owning-memory)
-#ifdef KEN_DEBUG_BUILD
-    logger->set_level(spdlog::level::trace);
-#else
-    logger->set_level(spdlog::level::warn);
-#endif
-
-    return logger;
-  }();
-  return *kInstance;
+  static spdlog::logger logger = make_logger("kEn");
+  return logger;
 }
 
 spdlog::logger& Log::client_logger() {
-  // intentionally leaked (never destroyed): static destructors (e.g. Registry) may still log during exit
-  static auto* const kInstance = [] {
-    const auto sinks = make_sinks();
-    auto* logger = new spdlog::logger("Client", sinks.begin(), sinks.end());  // NOLINT(cppcoreguidelines-owning-memory)
-#ifdef KEN_DEBUG_BUILD
-    logger->set_level(spdlog::level::trace);
-#else
-    logger->set_level(spdlog::level::warn);
-#endif
-
-    return logger;
-  }();
-  return *kInstance;
+  static spdlog::logger logger = make_logger("Client");
+  return logger;
 }
 
 }  // namespace kEn
