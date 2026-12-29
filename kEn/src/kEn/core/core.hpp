@@ -12,6 +12,13 @@
   } while (0)
 #define KEN_STRINGIFY(X) #X
 
+/**
+ * @brief Marks a public API that still works but will be removed; @p message names the replacement.
+ *
+ * Example: `KEN_DEPRECATED("use Device::create_headless()") void old_function();`
+ */
+#define KEN_DEPRECATED(message) [[deprecated(message)]]
+
 #if defined(_MSC_VER)
 #define KEN_DEBUGBREAK() __debugbreak()
 #elif defined(__clang__)

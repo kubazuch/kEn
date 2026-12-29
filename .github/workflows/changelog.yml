@@ -1,0 +1,41 @@
+name: Changelog
+
+# release.yml tags a version when a PR labelled version/minor or version/major is merged. By then it is too late to
+# describe it, so the section is required on the PR.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: changelog
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Require a section for the next version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_MAJOR: ${{ contains(github.event.pull_request.labels.*.name, 'version/major 🏗️') }}
+          IS_MINOR: ${{ contains(github.event.pull_request.labels.*.name, 'version/minor 🔨') }}
+        run: |
+          if [ "$IS_MAJOR" != true ] && [ "$IS_MINOR" != true ]; then
+            echo "Not a minor or major release; nothing to check."
+            exit 0
+          fi
+
+          # Same rule as "Determine PR + version tag" in release.yml
+          current="$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' \
+            | grep -E '^v[0-9]+(\.[0-9]+){1,2}$' | sort -V | tail -n 1)"
+          IFS=. read -r major minor _ <<< "${current#v}"
+          if [ "$IS_MAJOR" = true ]; then
+            next="$((major + 1)).0.0"
+          else
+            next="$major.$((minor + 1)).0"
+          fi
+          bash .github/scripts/check_changelog.sh "$next"

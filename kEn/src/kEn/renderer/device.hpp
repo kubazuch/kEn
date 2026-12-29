@@ -47,6 +47,17 @@ class Device {
    */
   [[nodiscard]] static std::unique_ptr<Device> create(Api api, GLFWwindow* window, bool enable_debug = false);
 
+  /**
+   * @brief Creates a Device that renders without a visible window, for tests and offline tools.
+   *
+   * The device owns its graphics context, which becomes current on the calling thread. Release every resource created
+   * from the device before the device itself.
+   * @param api           Graphics API to instantiate.
+   * @param enable_debug  Request a debug context with validation messages.
+   * @return The device, or nullptr when no context can be created on this machine.
+   */
+  [[nodiscard]] static std::unique_ptr<Device> create_headless(Api api, bool enable_debug = false);
+
   virtual ~Device() = default;
 
   /** @brief Present the back buffer to the screen (swap chain flip). */

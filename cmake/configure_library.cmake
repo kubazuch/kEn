@@ -126,7 +126,13 @@ function(configure_library)
       )
 
       include(GoogleTest)
-      gtest_discover_tests("${PROJECT_NAME}_tests" TEST_PREFIX "${PROJECT_NAME}.")
+      # Tests that load assets find them in tests/assets
+      set(TESTS_WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+      if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets")
+        set(TESTS_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+      endif()
+      gtest_discover_tests("${PROJECT_NAME}_tests" TEST_PREFIX "${PROJECT_NAME}."
+        WORKING_DIRECTORY "${TESTS_WORKING_DIRECTORY}")
     endif()
   endif()
 

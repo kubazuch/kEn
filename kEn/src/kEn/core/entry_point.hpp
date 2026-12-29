@@ -11,8 +11,8 @@
  *
  *  1. Forwards command-line arguments to @ref kEn::create_application() as a
  *     @c std::vector<std::string_view>.
- *  2. Transfers ownership of the returned Application to a @c unique_ptr.
- *  3. Calls @ref kEn::Application::run() to start the main loop.
+ *  2. Calls @ref kEn::Application::run() to start the main loop.
+ *  3. Destroys the application when the loop ends.
  *
  *  The NOLINT suppression for @c misc-definitions-in-headers is intentional --
  *  this file is a single-include bootstrap header, not a regular library header.
@@ -24,8 +24,6 @@
 
 #include <kEn/core/application.hpp>
 
-extern kEn::Application* kEn::create_application(std::vector<std::string_view> args);
-
 /** @brief kEn application entry point.
  *
  *  Constructed by the engine; do not define @c main() yourself when using kEn.
@@ -36,6 +34,6 @@ extern kEn::Application* kEn::create_application(std::vector<std::string_view> a
  *  @return      0 on normal exit.
  */
 int main(int argc, char** argv) {  // NOLINT(misc-definitions-in-headers)
-  std::unique_ptr<kEn::Application> app(kEn::create_application({argv, argv + argc}));
+  const std::unique_ptr<kEn::Application> app = kEn::create_application({argv, argv + argc});
   app->run();
 }

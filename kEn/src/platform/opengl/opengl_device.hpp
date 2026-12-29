@@ -7,6 +7,7 @@
 
 #include <kEn/renderer/device.hpp>
 
+#include "opengl_headless_window.hpp"
 #include "opengl_render_context.hpp"
 #include "opengl_swap_chain.hpp"
 
@@ -15,6 +16,8 @@ namespace kEn {
 class OpenglDevice final : public Device {
  public:
   OpenglDevice(GLFWwindow* window, bool enable_debug);
+  /** @brief Takes over a headless window whose context was created successfully. */
+  OpenglDevice(std::unique_ptr<OpenglHeadlessWindow> window, bool enable_debug);
 
   void swap_buffers() override;
   RenderContext& context() override { return render_context_; }
@@ -44,6 +47,7 @@ class OpenglDevice final : public Device {
   std::unique_ptr<ImguiBackend> create_imgui_backend() override;
 
  private:
+  std::unique_ptr<OpenglHeadlessWindow> headless_window_;  // first: its context must outlive the resources below
   OpenglSwapChain swap_chain_;
   OpenglRenderContext render_context_;
   std::unordered_map<std::filesystem::path, std::shared_ptr<Texture>> loaded_textures_;

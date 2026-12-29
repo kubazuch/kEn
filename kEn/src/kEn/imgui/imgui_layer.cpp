@@ -55,11 +55,9 @@ void ImguiLayer::on_attach() {
   // Setup renderer backend
   backend_ = device().create_imgui_backend();
   backend_->init(Application::instance().main_window().native_window());
-  ImguiBackend::set_instance(backend_.get());
 }
 
 void ImguiLayer::on_detach() {
-  ImguiBackend::set_instance(nullptr);
   backend_->shutdown();
   backend_.reset();
   ImPlot::DestroyContext();

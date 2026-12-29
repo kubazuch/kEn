@@ -46,6 +46,8 @@ add_subdirectory(kEn)
 add_library(mEn::mEn ALIAS mEn)
 add_library(kEn::kEn ALIAS kEn)
 
+include(cmake/ken_app.cmake)
+
 if (BUILD_SANDBOX)
   add_subdirectory(Sandbox)
 endif()

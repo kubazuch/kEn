@@ -253,15 +253,17 @@ kEn::Mesh process_mesh(const aiMesh* mesh, const aiScene* scene, const kEn::Samp
 
 namespace kEn {
 
-std::unordered_map<std::filesystem::path, std::shared_ptr<Model>> Model::loaded_resources_;
-
 std::shared_ptr<Model> Model::load(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
-  if (const auto it = loaded_resources_.find(path); it != loaded_resources_.end()) {
+  return Application::instance().model_cache().load(path, sampler, flip_uvs);
+}
+
+std::shared_ptr<Model> ModelCache::load(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
+  if (const auto it = models_.find(path); it != models_.end()) {
     return it->second;
   }
 
   auto model = std::make_shared<Model>(path, sampler, flip_uvs);
-  return loaded_resources_.emplace(path, std::move(model)).first->second;
+  return models_.emplace(path, std::move(model)).first->second;
 }
 
 std::span<const Mesh> Model::opaque_meshes() const noexcept { return opaque_meshes_; }

@@ -33,10 +33,19 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if ! grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' <<<"$TAG"; then
             echo "::error::'$TAG' is not a vX.Y.Z version tag."
             exit 1
+          fi
+          # Minor and major releases need their changelog section; older tags can still be re-released by hand
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$TAG" == *.0 ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$TAG" \
+              -H "Accept: application/vnd.github.raw+json" > CHANGELOG.md
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/check_changelog.sh?ref=$TAG" \
+              -H "Accept: application/vnd.github.raw+json" > check_changelog.sh
+            bash check_changelog.sh "${TAG#v}" CHANGELOG.md
           fi
           echo "Releasing pushed tag $TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"

@@ -65,6 +65,9 @@ class ImguiLayer final : public Layer {
   /** @brief Returns whether event blocking is currently enabled. */
   [[nodiscard]] bool block_events() const { return block_events_; }
 
+  /** @brief Returns the renderer backend. Only valid while the layer is attached. */
+  [[nodiscard]] ImguiBackend& backend() const { return *backend_; }
+
  private:
   /**
    * @brief Consumes mouse events when ImGui has focus.
