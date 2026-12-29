@@ -21,6 +21,7 @@
 
 #include "opengl_buffer.hpp"
 #include "opengl_framebuffer.hpp"
+#include "opengl_headless_window.hpp"
 #include "opengl_imgui_backend.hpp"
 #include "opengl_shader.hpp"
 #include "opengl_state.hpp"
@@ -40,7 +41,29 @@ std::unique_ptr<Device> Device::create(Device::Api api, GLFWwindow* window, bool
   KEN_UNREACHABLE();
 }
 
+std::unique_ptr<Device> Device::create_headless(Device::Api api, bool enable_debug) {
+  switch (api) {
+    case Device::Api::OpenGL: {
+      auto window = std::make_unique<OpenglHeadlessWindow>(enable_debug);
+      if (window->native_window() == nullptr) {
+        return nullptr;
+      }
+      return std::make_unique<OpenglDevice>(std::move(window), enable_debug);
+    }
+    case Device::Api::D3D11:
+      KEN_CORE_CRITICAL("Only OpenGL is currently supported");
+      KEN_UNREACHABLE();
+  }
+  KEN_UNREACHABLE();
+}
+
 OpenglDevice::OpenglDevice(GLFWwindow* window, bool enable_debug) : swap_chain_(window) {
+  swap_chain_.init();
+  render_context_.init(enable_debug);
+}
+
+OpenglDevice::OpenglDevice(std::unique_ptr<OpenglHeadlessWindow> window, bool enable_debug)
+    : headless_window_(std::move(window)), swap_chain_(headless_window_->native_window()) {
   swap_chain_.init();
   render_context_.init(enable_debug);
 }

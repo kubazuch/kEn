@@ -6,6 +6,7 @@ include(../cmake/configure_library.cmake)
 
 option(BUILD_TESTS "Fetch GoogleTest and build tests" OFF)
 option(USE_SYSTEM_INCLUDE "Marks includes as system" ON)
+option(KEN_REQUIRE_GL_TESTS "Fail the GPU tests instead of skipping them when no OpenGL 4.5 context is available" OFF)
 
 fetch_glfw()
 fetch_spdlog()
@@ -43,6 +44,10 @@ configure_library(
         ${KEN_COMPILE_DEFS}
         $<$<CONFIG:Debug>:KEN_DEBUG_BUILD>
 )
+
+if(TARGET kEn_tests)
+  target_compile_definitions(kEn_tests PRIVATE KEN_REQUIRE_GL=$<BOOL:${KEN_REQUIRE_GL_TESTS}>)
+endif()
 
 # ##############################################################################
 # Shader embedding

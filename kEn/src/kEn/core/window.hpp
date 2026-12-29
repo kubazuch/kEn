@@ -9,6 +9,7 @@
 
 #include <mEn/vec2.hpp>
 
+#include <kEn/core/glfw_library.hpp>
 #include <kEn/core/input/mod_keys.hpp>
 #include <kEn/event/event.hpp>
 
@@ -39,7 +40,7 @@ struct WindowProperties {
  *  @details
  *  Window manages the full GLFW lifecycle for a single native window:
  *  - Initialises GLFW on first construction and terminates it when the last
- *    Window is destroyed (tracked via @c glfw_window_count_).
+ *    owner of a GLFW window is destroyed (see @ref GlfwLibrary).
  *  - Creates and owns a @ref GraphicsContext (graphics context + swap chain).
  *  - Registers GLFW callbacks that translate OS input into kEn events and
  *    forward them to the registered @ref handler_t callback.
@@ -116,8 +117,7 @@ class Window {
   /** @brief Registers all GLFW input/window callbacks that produce kEn events. */
   void set_glfw_callbacks();
 
-  /** @brief Number of live Window instances; controls GLFW init/shutdown. */
-  static uint8_t glfw_window_count_;
+  GlfwLibrary glfw_;  // first: must outlive the window
 
   GLFWwindow* window_ptr_;
 

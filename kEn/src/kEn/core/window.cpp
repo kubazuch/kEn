@@ -15,25 +15,6 @@
 
 namespace kEn {
 
-uint8_t Window::glfw_window_count_ = 0;
-
-namespace {
-
-void api_error_callback(int error_code, const char* description) {
-  KEN_CORE_ERROR("GLFW Error #{0}: {1}", error_code, description);
-}
-
-void api_init() {
-  [[maybe_unused]] const int status = glfwInit();
-  KEN_CORE_ASSERT(status, "GLFW init failed!");
-
-  glfwSetErrorCallback(api_error_callback);
-}
-
-void api_shutdown() { glfwTerminate(); }
-
-}  // namespace
-
 Window::Window(const WindowProperties& properties) {
   data_.title  = properties.title;
   data_.width  = properties.width;
@@ -41,9 +22,7 @@ Window::Window(const WindowProperties& properties) {
 
   KEN_CORE_DEBUG("Creating window {0} ({1} x {2})", properties.title, properties.width, properties.height);
 
-  if (glfw_window_count_ == 0) {
-    api_init();
-  }
+  KEN_CORE_ASSERT(glfw_.available(), "GLFW init failed!");
 
   glfwWindowHint(GLFW_SAMPLES, 4);
   if (properties.opengl_debug_context) {
@@ -53,21 +32,13 @@ Window::Window(const WindowProperties& properties) {
   window_ptr_ = glfwCreateWindow(static_cast<int>(data_.width), static_cast<int>(data_.height), data_.title.c_str(),
                                  nullptr, nullptr);
   KEN_CORE_ASSERT(window_ptr_, "glfwCreateWindow failed!");
-  ++glfw_window_count_;
 
   glfwSetWindowUserPointer(window_ptr_, &data_);
 
   set_glfw_callbacks();
 }
 
-Window::~Window() {
-  glfwDestroyWindow(window_ptr_);
-  --glfw_window_count_;
-
-  if (glfw_window_count_ == 0) {
-    api_shutdown();
-  }
-}
+Window::~Window() { glfwDestroyWindow(window_ptr_); }
 
 void Window::set_glfw_callbacks() {
   // events purr!
