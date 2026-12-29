@@ -3,7 +3,7 @@
 [![CI](https://github.com/kubazuch/kEn/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/kubazuch/kEn/actions/workflows/ci.yml)
 [![Build](https://github.com/kubazuch/kEn/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/kubazuch/kEn/actions/workflows/release.yml)
 
-A 3D game engine written in C++23 for self-education, featuring a custom math library, OpenGL 4.6 renderer, ECS-like scene graph, and an event system.
+A 3D game engine written in C++23 for self-education, featuring a custom math library, OpenGL renderer (4.5 or newer), a component-based scene graph, and an event system.
 
 Greatly influenced by [TheCherno](https://github.com/TheCherno)'s [Game Engine](https://www.youtube.com/playlist?list=PLlrATfBNZ98dC-V-N3m0Go4deliWHPFwT) series and [Hazel](https://github.com/TheCherno/Hazel), as well as my previous [Java project](https://github.com/kubazuch/KuZuEngine-old).
 
@@ -84,8 +84,9 @@ Output: `build/{preset-name}/bin/` (executables), `build/{preset-name}/lib/` (li
 
 | Option | Default | Description |
 | ------ | ------- | ----------- |
-| `BUILD_TESTS` | `OFF` | Fetch GoogleTest and build mEn unit tests (dev presets set this to `ON`) |
+| `BUILD_TESTS` | `OFF` | Fetch GoogleTest and build the mEn and kEn tests (dev presets set this to `ON`) |
 | `BUILD_SANDBOX` | `OFF` | Build the Sandbox demo executable (dev presets set this to `ON`) |
+| `KEN_REQUIRE_GL_TESTS` | `OFF` | Fail the GPU tests instead of skipping them without OpenGL 4.5 |
 | `MEN_USE_GLM` | `OFF` | Use GLM types instead of native mEn |
 | `TRACY_ENABLE` | `OFF` | Fetch the [Tracy](https://github.com/wolfpld/tracy) client and build with profiler instrumentation (on demand: nothing is collected until the profiler connects) |
 
@@ -115,9 +116,53 @@ The engine already instruments:
 - log records of both loggers as profiler messages with their severity (only those passing the logger level: warnings
   and above in release builds).
 
+## Using kEn in an app
+
+Add kEn as a submodule named `kEn`, pinned to a release tag. The root `CMakeLists.txt` of the app repository:
+
+```cmake
+cmake_minimum_required(VERSION 3.30)
+
+include(kEn/cmake/ken_app.cmake)
+find_repo_version(VERSION IS_STABLE)
+project(myapp LANGUAGES CXX C VERSION ${VERSION})
+ken_setup_project()
+
+add_subdirectory(kEn)
+add_subdirectory(app)
+```
+
+and `app/CMakeLists.txt`, next to `src/` and optionally `assets/`, `imgui.ini` and `tests/CMakeLists.txt`:
+
+```cmake
+ken_add_app(app)
+```
+
+The app is built into `bin/app/` with its assets beside it. One repository can hold several apps: share code between
+them with `ken_add_library()` and assets with `SHARED_ASSETS`. All functions are documented in
+[cmake/ken_app.cmake](cmake/ken_app.cmake).
+
+`python scripts/build_consumers.py` builds the apps checked out next to kEn against this working copy. Run it before
+releasing a change to the public API.
+
+## Versioning
+
+Versions are `vMAJOR.MINOR.PATCH` tags, and [CHANGELOG.md](CHANGELOG.md) describes them.
+
+- **Patch**: fixes only. Always safe to take.
+- **Minor**: new features. Before 1.0 it may also break the API; the changelog then has a **Breaking** section that says
+  how to migrate.
+- **Major**: from 1.0 on, the only kind of release that breaks the API.
+
+API that is going away is marked `KEN_DEPRECATED("what to use instead")` for at least one minor release before it is
+removed. Add changes under **Unreleased** as they are made. A pull request labelled `version/minor` or `version/major`
+has to rename that section to the version it releases; CI checks this.
+
 ## Tests
 
-Only **mEn** has a test suite. Tests use GoogleTest (`BUILD_TESTS=ON`; enabled by default in all dev presets).
+Tests use GoogleTest (`BUILD_TESTS=ON`; enabled by default in all dev presets). **mEn** has a full suite; **kEn** has GPU
+smoke tests that run without a visible window. They are skipped on machines without OpenGL 4.5, or fail there with
+`-DKEN_REQUIRE_GL_TESTS=ON`.
 
 ```bash
 cmake --preset=windows-msvc-debug
@@ -147,10 +192,10 @@ Public API: `kEn/src/kEn.hpp`. Entry point: include `kEn/src/kEn/core/entry_poin
 - **Layer stack** -- ordered pipeline: `on_attach` -> `on_update` -> `on_render` -> `on_imgui` -> `on_detach`
 - **Event system** -- type-erased `EventDispatcher`; events bubble through layers in reverse order; `KEN_BIND_EVENT_HANDLER()` macro for member callbacks
 - **Transform** -- hierarchical with dirty-flag caching; world matrix lazily recomputed and propagated to children
-- **Device** -- abstract GPU resource factory (`Device::create(Api::OpenGL, ...)`); creates buffers, shaders, textures, framebuffers, vertex inputs, and the ImGui backend
+- **Device** -- abstract GPU resource factory (`Device::create(Api::OpenGL, ...)`, or `Device::create_headless` without a window); creates buffers, shaders, textures, framebuffers, vertex inputs, and the ImGui backend
 - **Renderer** -- static scene facade; `begin_scene` / `submit` / `end_scene`; manages persistent lights and camera matrices; supports point, directional, and spot lights
-- **Scene graph** -- `GameObject` static registry (max 6400); parent-child hierarchy; `GameComponent` base for attach/update/render/imgui/event hooks
-- **Built-in components** -- `Camera` (base), `OrthographicCamera`, `PerspectiveCamera`; `FreeLookComponent`, `FreeMoveComponent`, `LookAtComponent`; `ModelComponent`; `PointLight`, `DirectionalLight`, `SpotLight`
+- **Scene graph** -- `GameObject` static registry (max 8192); parent-child hierarchy; `GameComponent` base for attach/update/render/imgui/event hooks
+- **Built-in components** -- `Camera` (base), `OrthographicCamera`, `PerspectiveCamera`, `DynamicCamera`; `FreeLookComponent`, `FreeMoveComponent`, `LookAtComponent`; `ModelComponent`; `PointLight`, `DirectionalLight`, `SpotLight`
 - **Asset loading** -- OBJ/FBX via assimp; textures via stb_image; mesh/model types in `scene/assets/`
 - **ImGui editors** -- per-type property editors for lights, materials, and models in `imgui/editors/`
 
