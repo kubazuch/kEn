@@ -15,11 +15,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
   one behind the static functions, for code that is only partly migrated.
 - `GameObject::submit`, `GameComponent::submit`, `Model::submit` and `Mesh::submit` draw with a given `SceneRenderer`.
 - `Model` and `Mesh` can be created on a given `Device`, without an `Application`.
+- kEn is split into the targets `kEn::base`, `platform`, `dialogs`, `gfx`, `imgui`, `app`, `scene`, `render` and
+  `assets`, so a program can link only what it needs; `kEn::gfx` needs neither assimp nor nfd. `kEn::kEn` still links
+  everything, and include paths in code stay the same.
+- `Application::services()` keeps objects of any type for as long as the application lives.
+- `kEn::input` works without an `Application`, on a window published with `ScopedInstance<Window>`.
+- `Device::api()`.
 
 ### Changed
 
 - **Breaking:** `ImguiLayer`, `DebugLayer` and `ModelCache` take what they use as constructor arguments. Only affects code
   that creates them itself; `Application` does it for you.
+- **Breaking:** `Device::create_imgui_backend()` is replaced by `ImguiBackend::create(device)`.
+- **Breaking:** `Application::model_cache()` is removed. Migration: `Model::load()`, or
+  `app.services().get_or_create<ModelCache>(app.device())`.
+- **Breaking:** `<kEn/core/application.hpp>` no longer includes `<kEn/renderer/renderer.hpp>`. Migration: include it where
+  `Renderer` is used.
 
 ### Deprecated
 
@@ -28,10 +39,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 - `GameObject::render`, `Model::render`, `Mesh::render` and `ModelComponent::render`. Migration: call `submit` with the
   `SceneRenderer` first. Components that override `GameComponent::render` keep working.
 - `Application::kTickTime`. Migration: `Application::tick_time()`.
+- `kEn/kEn/src` as an include directory. It still has `kEn/core/profile.hpp` and `kEn/core/core.hpp`. Migration: link
+  `kEn::base`.
 
 ### Fixed
 
 - Pressing the eighth mouse button wrote outside an array.
+- `STB_IMAGE_IMPLEMENTATION` is no longer defined for programs that link kEn, where including `<stb_image.h>` defined its
+  functions a second time.
 
 ## [0.13.0] - 2026-12-29
 
