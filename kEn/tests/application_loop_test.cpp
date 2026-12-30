@@ -156,6 +156,35 @@ TEST_F(ApplicationLoop, AnimationsKeepTheLoopRunning) {
   EXPECT_GE(counters_.ticks, 30);
 }
 
+TEST_F(ApplicationLoop, CountersStayCurrentWhileTheDebugOverlayIsShown) {
+  kEn::Application app(
+      {.window_width = 320, .window_height = 240, .enable_debug = true, .frame_mode = kEn::FrameMode::OnDemand});
+  app.push_layer(std::make_unique<CountingLayer>(counters_, [&](kEn::Timestep /*delta*/) {
+    if (counters_.ticks < 90) {
+      app.request_redraw();
+    }
+  }));
+  int idle_frames = 0;
+  run_with(app, [&] {
+    while (counters_.ticks < 90) {
+      std::this_thread::sleep_for(5ms);
+    }
+    // On a desktop the mouse or a focus change may rightly wake the window, so wait for it to be left alone
+    for (int attempt = 0; attempt < 10; ++attempt) {
+      std::this_thread::sleep_for(500ms);
+      const int before = counters_.frames;
+      std::this_thread::sleep_for(3s);
+      idle_frames = counters_.frames - before;
+      if (idle_frames <= 4) {
+        break;
+      }
+    }
+  });
+  EXPECT_GE(idle_frames, 2);
+  EXPECT_LE(idle_frames, 4);
+  EXPECT_LE(app.fps(), 5);
+}
+
 /** @brief Has a worker that requests frames until the layer is destroyed. */
 class WorkerLayer final : public kEn::Layer {
  public:

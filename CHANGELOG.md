@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 
 ## [Unreleased]
 
+### Fixed
+
+- With `FrameMode::OnDemand` the counters of the debug overlay froze while the application slept. It now draws one frame
+  per second when `ApplicationSpec::enable_debug` is set, and `Application::fps()` and `tps()` include the time asleep.
+
 ## [0.14.0] - 2026-12-30
 
 ### Added
