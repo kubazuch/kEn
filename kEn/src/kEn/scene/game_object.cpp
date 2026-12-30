@@ -106,14 +106,30 @@ GameComponent& GameObject::add_component(std::unique_ptr<GameComponent> to_add) 
   return *components_.back();
 }
 
+void GameObject::submit(SceneRenderer& renderer, Shader& shader, double alpha, bool recursive) const {
+  for (const auto& component : components_) {
+    component->submit(renderer, shader, alpha);
+  }
+
+  if (recursive) {
+    for (const auto* child : children_) {
+      child->submit(renderer, shader, alpha);
+    }
+  }
+}
+
 void GameObject::render(Shader& shader, double alpha, bool recursive) const {
+  render_components(shader, alpha, recursive);
+}
+
+void GameObject::render_components(Shader& shader, double alpha, bool recursive) const {
   for (const auto& component : components_) {
     component->render(shader, alpha);
   }
 
   if (recursive) {
     for (const auto* child : children_) {
-      child->render(shader, alpha);
+      child->render_components(shader, alpha, true);
     }
   }
 }

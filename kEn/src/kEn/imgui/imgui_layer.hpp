@@ -11,7 +11,9 @@
 
 namespace kEn {
 
+class Device;
 class ImguiBackend;
+class Window;
 
 /**
  * @brief Layer that owns the Dear ImGui backend lifecycle and handles input capture.
@@ -33,7 +35,12 @@ class ImguiBackend;
  */
 class ImguiLayer final : public Layer {
  public:
-  ImguiLayer();
+  /**
+   * @brief Creates the layer; nothing is initialized until it is attached.
+   * @param device  Device that creates the backend.
+   * @param window  Window ImGui takes its input from. Both must outlive the attached layer.
+   */
+  ImguiLayer(Device& device, Window& window);
   ~ImguiLayer() override;
 
   /** @brief Initializes the ImGui context and renderer backend. */
@@ -81,6 +88,8 @@ class ImguiLayer final : public Layer {
    */
   bool on_keyboard_event(BaseEvent&);
 
+  Device* device_;
+  Window* window_;
   std::unique_ptr<ImguiBackend> backend_;
   EventDispatcher dispatcher_;
   bool block_events_ = true;

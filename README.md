@@ -145,6 +145,34 @@ them with `ken_add_library()` and assets with `SHARED_ASSETS`. All functions are
 `python scripts/build_consumers.py` builds the apps checked out next to kEn against this working copy. Run it before
 releasing a change to the public API.
 
+### Your own `main()`
+
+`kEn/core/entry_point.hpp` is optional. Tests, tools and launchers can create applications themselves, one after another:
+
+```cpp
+#include <kEn/core/application.hpp>
+
+int main() {
+  kEn::Application app({.title = "tool"});
+  app.push_layer(std::make_unique<MyLayer>());
+  app.run();
+}
+```
+
+Do not include `kEn.hpp` then, because it includes the entry point. `Application::instance()` and `kEn::device()` may
+only be used while the application exists.
+
+### Main loop
+
+`ApplicationSpec::tick_rate` sets how often layers are updated, 60 times per second by default. Tools that are idle most of
+the time can set `.frame_mode = kEn::FrameMode::OnDemand`: the application then sleeps until there is input. Everything
+else that changes the picture has to ask for a frame with `Application::request_redraw()`:
+
+- an animation, in every `on_update` while it plays;
+- a worker thread, when it has a result to show.
+
+Time spent asleep is not simulated.
+
 ## Versioning
 
 Versions are `vMAJOR.MINOR.PATCH` tags, and [CHANGELOG.md](CHANGELOG.md) describes them.
@@ -188,12 +216,12 @@ Header-only INTERFACE library. Public API: `mEn/src/mEn.hpp`.
 
 Public API: `kEn/src/kEn.hpp`. Entry point: include `kEn/src/kEn/core/entry_point.hpp` and implement `create_application()`.
 
-- **Application** -- singleton; fixed 60 TPS loop; owns `LayerStack` + `Window`
+- **Application** -- singleton; fixed-rate updates, continuous or on-demand frames; owns `LayerStack` + `Window`
 - **Layer stack** -- ordered pipeline: `on_attach` -> `on_update` -> `on_render` -> `on_imgui` -> `on_detach`
 - **Event system** -- type-erased `EventDispatcher`; events bubble through layers in reverse order; `KEN_BIND_EVENT_HANDLER()` macro for member callbacks
 - **Transform** -- hierarchical with dirty-flag caching; world matrix lazily recomputed and propagated to children
 - **Device** -- abstract GPU resource factory (`Device::create(Api::OpenGL, ...)`, or `Device::create_headless` without a window); creates buffers, shaders, textures, framebuffers, vertex inputs, and the ImGui backend
-- **Renderer** -- static scene facade; `begin_scene` / `submit` / `end_scene`; manages persistent lights and camera matrices; supports point, directional, and spot lights
+- **SceneRenderer** -- one camera and set of lights per instance; `begin_scene` / `submit` / `end_scene`; lights stay until removed; supports point, directional, and spot lights
 - **Scene graph** -- `GameObject` static registry (max 8192); parent-child hierarchy; `GameComponent` base for attach/update/render/imgui/event hooks
 - **Built-in components** -- `Camera` (base), `OrthographicCamera`, `PerspectiveCamera`, `DynamicCamera`; `FreeLookComponent`, `FreeMoveComponent`, `LookAtComponent`; `ModelComponent`; `PointLight`, `DirectionalLight`, `SpotLight`
 - **Asset loading** -- OBJ/FBX via assimp; textures via stb_image; mesh/model types in `scene/assets/`

@@ -3,6 +3,7 @@
 #include <GLFW/glfw3.h>
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -81,6 +82,15 @@ class Window {
   /** @brief Processes all pending OS events via @c glfwPollEvents(). */
   void poll_events();
 
+  /** @brief Sleeps until there is an OS event or a call to @ref wake_up(), then processes all pending events. */
+  void wait_events();
+
+  /** @brief Ends the current or the next @ref wait_events(). May be called from any thread. */
+  static void wake_up();
+
+  /** @brief Returns true while any key or mouse button is held down in this window. */
+  [[nodiscard]] bool has_held_input() const;
+
   /** @brief Current window width in pixels. */
   [[nodiscard]] std::uint32_t width() const { return data_.width; }
 
@@ -134,7 +144,8 @@ class Window {
 
     bool vsync{};
 
-    std::array<DragState, GLFW_MOUSE_BUTTON_LAST> drag_state{};
+    std::array<DragState, GLFW_MOUSE_BUTTON_LAST + 1> drag_state{};
+    std::bitset<GLFW_KEY_LAST + 1> held_keys;
     ModKeys active_mods; /**< Modifier key state updated on every key/mouse-button event. */
 
     handler_t handler;

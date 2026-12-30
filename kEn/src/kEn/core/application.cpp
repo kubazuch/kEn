@@ -1,5 +1,6 @@
 #include "application.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <ranges>
 #include <utility>
 
+#include <kEn/core/assert.hpp>
 #include <kEn/core/layer.hpp>
 #include <kEn/core/profile.hpp>
 #include <kEn/core/timestep.hpp>
@@ -21,7 +23,20 @@
 
 namespace kEn {
 
-Application::Application(ApplicationSpec spec) : spec_(std::move(spec)) {
+namespace {
+
+// ImGui needs a few frames to settle after an event, and an update has to see every event before the loop sleeps
+constexpr int kAwakeFrames = 3;
+constexpr int kAwakeTicks  = 2;
+
+duration_t tick_duration(double tick_rate) {
+  KEN_CORE_ASSERT(tick_rate > 0.0, "The tick rate must be positive");
+  return std::chrono::duration_cast<duration_t>(std::chrono::duration<double>(1.0 / tick_rate));
+}
+
+}  // namespace
+
+Application::Application(ApplicationSpec spec) : spec_(std::move(spec)), tick_time_(tick_duration(spec_.tick_rate)) {
   KEN_PROFILE_THREAD("Main");
 
   WindowProperties win_props{spec_.title, spec_.window_width, spec_.window_height};
@@ -35,13 +50,13 @@ Application::Application(ApplicationSpec spec) : spec_(std::move(spec)) {
 
   device_ = Device::create(spec_.api, window_->native_window(), spec_.enable_debug);
   window_->set_vsync(true);
-  model_cache_ = std::make_unique<ModelCache>();
+  model_cache_ = std::make_unique<ModelCache>(*device_);
 
-  auto imgui_layer = std::make_unique<ImguiLayer>();
+  auto imgui_layer = std::make_unique<ImguiLayer>(*device_, *window_);
   imgui_layer_     = imgui_layer.get();
   push_overlay(std::move(imgui_layer));
   if (spec_.enable_debug) {
-    push_overlay(std::make_unique<DebugLayer>());
+    push_overlay(std::make_unique<DebugLayer>(*this));
   }
 }
 
@@ -50,6 +65,35 @@ Application::~Application() = default;
 void Application::push_layer(std::unique_ptr<Layer> layer) { layer_stack_.push_layer(std::move(layer)); }
 
 void Application::push_overlay(std::unique_ptr<Layer> overlay) { layer_stack_.push_overlay(std::move(overlay)); }
+
+void Application::request_redraw() {
+  if (!redraw_requested_.exchange(true)) {
+    Window::wake_up();
+  }
+}
+
+void Application::stay_awake() {
+  awake_frames_ = kAwakeFrames;
+  awake_ticks_  = kAwakeTicks;
+}
+
+bool Application::process_events() {
+  // A request made after this line wakes wait_events() up
+  if (redraw_requested_.exchange(false) || window_->has_held_input()) {
+    stay_awake();
+  }
+
+  if (spec_.frame_mode == FrameMode::Continuous || awake_frames_ > 0 || awake_ticks_ > 0) {
+    KEN_PROFILE_SCOPE("Application::poll_events");
+    window_->poll_events();
+    return false;
+  }
+
+  KEN_PROFILE_SCOPE("Application::wait_events");
+  window_->wait_events();
+  stay_awake();
+  return true;
+}
 
 void Application::run() {
   using clock = std::chrono::high_resolution_clock;
@@ -60,10 +104,10 @@ void Application::run() {
   size_t frames = 0;
   size_t ticks  = 0;
 
+  stay_awake();
   while (running_) {
-    {
-      KEN_PROFILE_SCOPE("Application::poll_events");
-      window_->poll_events();
+    if (process_events()) {
+      previous_time = clock::now();
     }
 
     const auto current_time = clock::now();
@@ -73,12 +117,13 @@ void Application::run() {
     lag += std::chrono::duration_cast<duration_t>(delta);
     second += std::chrono::duration_cast<duration_t>(delta);
 
-    while (lag >= kTickTime) {
+    while (lag >= tick_time_) {
       update();
 
-      lag -= kTickTime;
-      time_ += kTickTime;
+      lag -= tick_time_;
+      time_ += tick_time_;
       ++ticks;
+      awake_ticks_ = std::max(awake_ticks_ - 1, 0);
     }
 
     ++frames;
@@ -92,7 +137,8 @@ void Application::run() {
       second = duration_t{};
     }
 
-    render(std::chrono::duration<double>(lag).count() / std::chrono::duration<double>(kTickTime).count());
+    render(std::chrono::duration<double>(lag).count() / std::chrono::duration<double>(tick_time_).count());
+    awake_frames_ = std::max(awake_frames_ - 1, 0);
     KEN_PROFILE_FRAME();
   }
 }
@@ -101,7 +147,7 @@ void Application::update() {
   KEN_PROFILE_FUNCTION();
   for (const auto& layer : layer_stack_) {
     KEN_PROFILE_SCOPE_DYNAMIC(layer->name().c_str());
-    layer->on_update(Timestep{kTickTime}, Timestep{time_});
+    layer->on_update(Timestep{tick_time_}, Timestep{time_});
   }
 }
 
@@ -132,6 +178,7 @@ void Application::render(double alpha) {
 }
 
 void Application::window_event_handler(BaseEvent& e) {
+  stay_awake();
   if (dispatcher_.dispatch(e)) {
     return;
   }

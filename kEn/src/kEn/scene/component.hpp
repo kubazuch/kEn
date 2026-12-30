@@ -16,6 +16,7 @@
 namespace kEn {
 
 class GameObject;
+class SceneRenderer;
 class Shader;
 
 /**
@@ -72,7 +73,19 @@ class GameComponent {
   virtual void update(Timestep /*delta*/, Timestep /*time*/) {}
 
   /**
-   * @brief Per-frame render callback.
+   * @brief Per-frame callback for components that draw geometry.
+   *
+   * Calls @ref render() unless overridden.
+   *
+   * @param renderer  Renderer whose frame the component is drawn in.
+   * @param shader    The active shader for this render pass.
+   * @param alpha     Interpolation factor in [0, 1] between the previous and
+   *                  current simulation tick.
+   */
+  virtual void submit(SceneRenderer& /*renderer*/, Shader& shader, double alpha) { render(shader, alpha); }
+
+  /**
+   * @brief Per-frame render callback for components that need only the shader.
    *
    * @param shader  The active shader for this render pass.
    * @param alpha   Interpolation factor in [0, 1] between the previous and

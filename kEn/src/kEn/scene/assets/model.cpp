@@ -26,7 +26,10 @@
 #include <kEn/core/application.hpp>
 #include <kEn/core/log.hpp>
 #include <kEn/core/transform.hpp>
+#include <kEn/renderer/device.hpp>
 #include <kEn/renderer/material.hpp>
+#include <kEn/renderer/renderer.hpp>
+#include <kEn/renderer/scene_renderer.hpp>
 #include <kEn/renderer/shader.hpp>
 #include <kEn/renderer/texture.hpp>
 #include <kEn/renderer/texture_format.hpp>
@@ -40,8 +43,9 @@ extern "C" {
 
 namespace {
 
-void load_material_textures(const aiMaterial* mat, kEn::Material& material, const kEn::SamplerDesc& sampler,
-                            const std::filesystem::path& directory, std::uint32_t mip_levels) {
+void load_material_textures(kEn::Device& device, const aiMaterial* mat, kEn::Material& material,
+                            const kEn::SamplerDesc& sampler, const std::filesystem::path& directory,
+                            std::uint32_t mip_levels) {
   static constexpr std::pair<kEn::TextureType, aiTextureType> kTypes[] = {
       {kEn::TextureType::Diffuse, aiTextureType_DIFFUSE},
       {kEn::TextureType::Height, aiTextureType_HEIGHT},
@@ -53,8 +57,8 @@ void load_material_textures(const aiMaterial* mat, kEn::Material& material, cons
     for (unsigned int i = 0; i < mat->GetTextureCount(ai_type); ++i) {
       aiString str;
       mat->GetTexture(ai_type, i, &str);
-      const std::shared_ptr<kEn::Texture> texture = kEn::device().create_texture(
-          absolute(directory / str.C_Str()), sampler, kEn::TextureFormat::RGBA8, mip_levels);
+      const std::shared_ptr<kEn::Texture> texture =
+          device.create_texture(absolute(directory / str.C_Str()), sampler, kEn::TextureFormat::RGBA8, mip_levels);
       material.set_texture(type, texture, i);
     }
   }
@@ -159,7 +163,7 @@ void generate_mikktspace(std::vector<kEn::Vertex>& vertices, std::vector<std::ui
   }
 }
 
-kEn::Mesh process_mesh(const aiMesh* mesh, const aiScene* scene, const kEn::SamplerDesc& sampler,
+kEn::Mesh process_mesh(kEn::Device& device, const aiMesh* mesh, const aiScene* scene, const kEn::SamplerDesc& sampler,
                        const std::filesystem::path& directory) {
   // Vertices
   std::vector<kEn::Vertex> vertices;
@@ -244,14 +248,21 @@ kEn::Mesh process_mesh(const aiMesh* mesh, const aiScene* scene, const kEn::Samp
     material.transparent = true;
   }
 
-  load_material_textures(mat, material, sampler, directory, mip_levels);
+  load_material_textures(device, mat, material, sampler, directory, mip_levels);
 
-  return {mesh->mName.C_Str(), vertices, indices, material};
+  return {device, mesh->mName.C_Str(), vertices, indices, material};
 }
 
 }  // namespace
 
 namespace kEn {
+
+Model::Model(Device& device, const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
+  load_model(device, kModelPath / path, sampler, flip_uvs);
+}
+
+Model::Model(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs)
+    : Model(kEn::device(), path, sampler, flip_uvs) {}
 
 std::shared_ptr<Model> Model::load(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
   return Application::instance().model_cache().load(path, sampler, flip_uvs);
@@ -262,7 +273,7 @@ std::shared_ptr<Model> ModelCache::load(const std::filesystem::path& path, const
     return it->second;
   }
 
-  auto model = std::make_shared<Model>(path, sampler, flip_uvs);
+  auto model = std::make_shared<Model>(*device_, path, sampler, flip_uvs);
   return models_.emplace(path, std::move(model)).first->second;
 }
 
@@ -271,18 +282,22 @@ std::span<Mesh> Model::opaque_meshes() noexcept { return opaque_meshes_; }
 std::span<const Mesh> Model::transparent_meshes() const noexcept { return transparent_meshes_; }
 std::span<Mesh> Model::transparent_meshes() noexcept { return transparent_meshes_; }
 
-void Model::render(Shader& shader, const Transform& transform) const {
+void Model::submit(SceneRenderer& renderer, Shader& shader, const Transform& transform) const {
   for (const auto& mesh : opaque_meshes_) {
-    mesh.render(shader, transform);
+    mesh.submit(renderer, shader, transform);
   }
 
   // TODO(kuzu): implement depth (re)sorting at render time
   for (const auto& mesh : transparent_meshes_) {
-    mesh.render(shader, transform);
+    mesh.submit(renderer, shader, transform);
   }
 }
 
-void Model::load_model(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
+void Model::render(Shader& shader, const Transform& transform) const {
+  submit(Renderer::default_instance(), shader, transform);
+}
+
+void Model::load_model(Device& device, const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
   Assimp::Importer importer;
   const unsigned int flags = aiProcess_Triangulate | aiProcess_GenSmoothNormals | (flip_uvs ? aiProcess_FlipUVs : 0U);
   const aiScene* scene     = importer.ReadFile(path.string(), flags);
@@ -292,14 +307,14 @@ void Model::load_model(const std::filesystem::path& path, const SamplerDesc& sam
     throw std::runtime_error(importer.GetErrorString());
   }
 
-  process_node(scene->mRootNode, scene, sampler, path.parent_path());
+  process_node(device, scene->mRootNode, scene, sampler, path.parent_path());
 }
 
-void Model::process_node(aiNode* node, const aiScene* scene, const SamplerDesc& sampler,
+void Model::process_node(Device& device, aiNode* node, const aiScene* scene, const SamplerDesc& sampler,
                          const std::filesystem::path& directory) {
   for (unsigned int i = 0; i < node->mNumMeshes; ++i) {
     const aiMesh* mesh = scene->mMeshes[node->mMeshes[i]];
-    Mesh processed     = process_mesh(mesh, scene, sampler, directory);
+    Mesh processed     = process_mesh(device, mesh, scene, sampler, directory);
     if (processed.material.transparent) {
       transparent_meshes_.push_back(std::move(processed));
     } else {
@@ -308,7 +323,7 @@ void Model::process_node(aiNode* node, const aiScene* scene, const SamplerDesc& 
   }
 
   for (unsigned int i = 0; i < node->mNumChildren; ++i) {
-    process_node(node->mChildren[i], scene, sampler, directory);
+    process_node(device, node->mChildren[i], scene, sampler, directory);
   }
 }
 

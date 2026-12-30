@@ -45,16 +45,20 @@ def repo_files(repo):
 
 
 def sync(files, target):
-    """Makes target hold exactly files ({relative path: source}), leaving unchanged files alone."""
+    """Makes target hold exactly files ({relative path: source}), leaving unchanged files alone.
+
+    A copy gets the current time, not that of its source: a source edited while the previous build was running is older
+    than the objects of that build, which would then not be rebuilt.
+    """
     for name, source in files.items():
         copy = target / name
         info = source.stat()
         if copy.is_file():
             old = copy.stat()
-            if (old.st_size, old.st_mtime_ns) == (info.st_size, info.st_mtime_ns):
+            if old.st_size == info.st_size and old.st_mtime_ns > info.st_mtime_ns:
                 continue
         copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, copy)
+        shutil.copy(source, copy)
 
     for root, dirs, names in os.walk(target):
         relative = pathlib.Path(root).relative_to(target)

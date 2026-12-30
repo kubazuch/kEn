@@ -2,6 +2,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -60,6 +61,9 @@ void Window::set_glfw_callbacks() {
   glfwSetKeyCallback(window_ptr_, [](GLFWwindow* window, int key, int /*scancode*/, int action, int mods) {
     Data& win_data       = *static_cast<Data*>(glfwGetWindowUserPointer(window));
     win_data.active_mods = static_cast<ModKeys>(static_cast<ModKeys::underlying_type>(mods));
+    if (key != GLFW_KEY_UNKNOWN) {
+      win_data.held_keys.set(static_cast<std::size_t>(key), action != GLFW_RELEASE);
+    }
 
     switch (action) {
       case GLFW_PRESS: {
@@ -129,7 +133,7 @@ void Window::set_glfw_callbacks() {
     MouseMoveEvent event({x, y});
     win_data.handler(event);
 
-    for (std::size_t i = 0; i < GLFW_MOUSE_BUTTON_LAST; ++i) {
+    for (std::size_t i = 0; i < win_data.drag_state.size(); ++i) {
       if (win_data.drag_state[i].active) {
         MouseDragEvent drag_event(win_data.drag_state[i].from, {x, y}, static_cast<MouseButton>(i),
                                   win_data.active_mods);
@@ -147,6 +151,14 @@ void Window::close() {
 }
 
 void Window::poll_events() { glfwPollEvents(); }  // NOLINT(readability-convert-member-functions-to-static)
+
+void Window::wait_events() { glfwWaitEvents(); }  // NOLINT(readability-convert-member-functions-to-static)
+
+void Window::wake_up() { glfwPostEmptyEvent(); }
+
+bool Window::has_held_input() const {
+  return data_.held_keys.any() || std::ranges::any_of(data_.drag_state, &DragState::active);
+}
 
 void Window::set_vsync(const bool enabled) {
   glfwSwapInterval(enabled ? 1 : 0);

@@ -47,6 +47,13 @@ configure_library(
 
 if(TARGET kEn_tests)
   target_compile_definitions(kEn_tests PRIVATE KEN_REQUIRE_GL=$<BOOL:${KEN_REQUIRE_GL_TESTS}>)
+
+  # An application with its own main(): neither entry_point.hpp nor create_application()
+  add_executable(kEn_own_main_test tests_own_main/main.cpp)
+  target_link_libraries(kEn_own_main_test PRIVATE kEn)
+  target_compile_definitions(kEn_own_main_test PRIVATE KEN_REQUIRE_GL=$<BOOL:${KEN_REQUIRE_GL_TESTS}>)
+  add_test(NAME kEn.OwnMain COMMAND kEn_own_main_test)
+  set_tests_properties(kEn.OwnMain PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 endif()
 
 # ##############################################################################

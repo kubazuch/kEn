@@ -5,16 +5,17 @@
 #include <imgui/imgui_impl_glfw.h>
 #include <implot/implot.h>
 
-#include <kEn/core/application.hpp>
 #include <kEn/core/layer.hpp>
+#include <kEn/core/window.hpp>
 #include <kEn/event/event.hpp>
 #include <kEn/event/key_events.hpp>
 #include <kEn/event/mouse_events.hpp>
 #include <kEn/imgui/imgui_backend.hpp>
+#include <kEn/renderer/device.hpp>
 
 namespace kEn {
 
-ImguiLayer::ImguiLayer() : Layer("ImGuiLayer") {
+ImguiLayer::ImguiLayer(Device& device, Window& window) : Layer("ImGuiLayer"), device_(&device), window_(&window) {
   dispatcher_.subscribe<MouseButtonPressedEvent>(KEN_BIND_EVENT_HANDLER(on_mouse_event));
   dispatcher_.subscribe<MouseButtonReleasedEvent>(KEN_BIND_EVENT_HANDLER(on_mouse_event));
   dispatcher_.subscribe<MouseMoveEvent>(KEN_BIND_EVENT_HANDLER(on_mouse_event));
@@ -53,8 +54,8 @@ void ImguiLayer::on_attach() {
   io.ConfigDpiScaleViewports = true;  // [Experimental] Scale Dear ImGui and Platform Windows when Monitor DPI changes.
 
   // Setup renderer backend
-  backend_ = device().create_imgui_backend();
-  backend_->init(Application::instance().main_window().native_window());
+  backend_ = device_->create_imgui_backend();
+  backend_->init(window_->native_window());
 }
 
 void ImguiLayer::on_detach() {
