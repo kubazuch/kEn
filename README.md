@@ -214,13 +214,29 @@ Header-only INTERFACE library. Public API: `mEn/src/mEn.hpp`.
 
 ### kEn -- Engine Library
 
-Public API: `kEn/src/kEn.hpp`. Entry point: include `kEn/src/kEn/core/entry_point.hpp` and implement `create_application()`.
+Public API: `<kEn.hpp>`, or single headers such as `<kEn/renderer/device.hpp>`. Entry point: include `<kEn/core/entry_point.hpp>` and implement `create_application()`.
+
+kEn is split into modules. Link `kEn::kEn` for all of them, or only those you need:
+
+| Target | Contents | Uses |
+|---|---|---|
+| `kEn::base` | Logging, asserts, profiling, events, key codes, `Layer`, `Transform`, utilities | mEn, spdlog |
+| `kEn::platform` | `Window`, input | base, GLFW |
+| `kEn::dialogs` | File dialogs | base, nfd |
+| `kEn::gfx` | `Device`, `RenderContext`, GPU resources, the OpenGL backend | platform, glad, stb, ImGui |
+| `kEn::imgui` | `ImguiLayer`, `ImguiFrame` | gfx, ImGuizmo, ImPlot |
+| `kEn::app` | `Application`, `LayerStack`, entry point, debug overlay | imgui |
+| `kEn::scene` | `GameObject`, components, cameras, lights | gfx |
+| `kEn::render` | `SceneRenderer`, `Material` | app, scene |
+| `kEn::assets` | `Mesh`, `Model`, `ModelComponent` | render, assimp |
+
+Every module has its own include directory, `kEn/<module>/src`, so including a header of a module that is not linked does not compile.
 
 - **Application** -- singleton; fixed-rate updates, continuous or on-demand frames; owns `LayerStack` + `Window`
 - **Layer stack** -- ordered pipeline: `on_attach` -> `on_update` -> `on_render` -> `on_imgui` -> `on_detach`
 - **Event system** -- type-erased `EventDispatcher`; events bubble through layers in reverse order; `KEN_BIND_EVENT_HANDLER()` macro for member callbacks
 - **Transform** -- hierarchical with dirty-flag caching; world matrix lazily recomputed and propagated to children
-- **Device** -- abstract GPU resource factory (`Device::create(Api::OpenGL, ...)`, or `Device::create_headless` without a window); creates buffers, shaders, textures, framebuffers, vertex inputs, and the ImGui backend
+- **Device** -- abstract GPU resource factory (`Device::create(Api::OpenGL, ...)`, or `Device::create_headless` without a window); creates buffers, shaders, textures, framebuffers, vertex inputs
 - **SceneRenderer** -- one camera and set of lights per instance; `begin_scene` / `submit` / `end_scene`; lights stay until removed; supports point, directional, and spot lights
 - **Scene graph** -- `GameObject` static registry (max 8192); parent-child hierarchy; `GameComponent` base for attach/update/render/imgui/event hooks
 - **Built-in components** -- `Camera` (base), `OrthographicCamera`, `PerspectiveCamera`, `DynamicCamera`; `FreeLookComponent`, `FreeMoveComponent`, `LookAtComponent`; `ModelComponent`; `PointLight`, `DirectionalLight`, `SpotLight`

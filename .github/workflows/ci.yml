@@ -75,7 +75,7 @@ jobs:
 
       - name: Run clang-tidy
         run: |
-          python3 run-clang-tidy.py -clang-tidy-binary clang-tidy-${{ env.LLVM_VERSION }} -p build/linux-clang-release -warnings-as-errors "*" -use-color -quiet -header-filter "(k|m)En[\\/ ]src[\\/ ].*" "[km]En[/\\\\]src[/\\\\]|[km]En[/\\\\]tests[/\\\\]|Sandbox[/\\\\]src[/\\\\]"
+          python3 run-clang-tidy.py -clang-tidy-binary clang-tidy-${{ env.LLVM_VERSION }} -p build/linux-clang-release -warnings-as-errors "*" -use-color -quiet -header-filter "(mEn|kEn[\\/ ][a-z]+)[\\/ ]src[\\/ ].*" "(mEn|kEn[/\\\\][a-z]+)[/\\\\]src[/\\\\]|[km]En[/\\\\]tests[a-z_]*[/\\\\]|Sandbox[/\\\\]src[/\\\\]"
 
   build-test:
     name: ${{ matrix.name }}

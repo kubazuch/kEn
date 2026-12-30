@@ -1,0 +1,40 @@
+include_guard(GLOBAL)
+
+# ken_assert_not_linked(<target> <library...>)
+#
+# Fails the configuration if <target> links any <library>, directly or through other targets, publicly or privately.
+# Call it after all the targets involved have their libraries.
+function(ken_assert_not_linked TARGET)
+  set(seen "")
+  set(pending ${TARGET})
+  while(pending)
+    list(POP_FRONT pending current)
+    get_target_property(aliased ${current} ALIASED_TARGET)
+    if(aliased)
+      set(current ${aliased})
+    endif()
+    if(current IN_LIST seen)
+      continue()
+    endif()
+    list(APPEND seen ${current})
+
+    foreach(library IN LISTS ARGN)
+      if(current STREQUAL library)
+        message(FATAL_ERROR "${TARGET} must not link ${library}, but does through: ${seen}")
+      endif()
+    endforeach()
+
+    foreach(property IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+      get_target_property(libraries ${current} ${property})
+      if(libraries)
+        # The link-only wrapper marks the private dependencies of a static library
+        string(REGEX REPLACE "\\$<LINK_ONLY:([^>]*)>" "\\1" libraries "${libraries}")
+        foreach(library IN LISTS libraries)
+          if(TARGET "${library}")
+            list(APPEND pending "${library}")
+          endif()
+        endforeach()
+      endif()
+    endforeach()
+  endwhile()
+endfunction()
