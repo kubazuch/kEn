@@ -12,23 +12,28 @@ jobs:
       issues: write
     runs-on: ubuntu-latest
     name: Label the PR with size label
+    # The thresholds lie at gaps between the sizes of the first 43 pull requests: half of them are S or M, few are above L
     env:
       XS_LABEL: 'size/XS 🐜'
       S_LABEL: 'size/S 🐇'
-      S_THRESHOLD: 10
+      S_THRESHOLD: 50
       M_LABEL: 'size/M 🦊'
-      M_THRESHOLD: 50
+      M_THRESHOLD: 250
       L_LABEL: 'size/L 🐻'
-      L_THRESHOLD: 250
+      L_THRESHOLD: 700
       XL_LABEL: 'size/XL 🐘'
-      XL_THRESHOLD: 750
+      XL_THRESHOLD: 1500
       XXL_LABEL: 'size/XXL 🐋'
-      XXL_THRESHOLD: 1500
+      XXL_THRESHOLD: 3000
+      # Files that are not written for kEn do not count
+      IGNORED_FILES: '(^|/)(vendor|assets/(models|textures)|THIRD_PARTY_LICENSES)/'
     steps:
       - name: Determine size label
         id: extract-size-label
         run: |
-          N=$(gh api repos/$GITHUB_REPOSITORY/pulls/$NUMBER --jq '.additions + .deletions')
+          N=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" \
+            --jq '.[] | select(.filename | test(env.IGNORED_FILES) | not) | .additions + .deletions' \
+            | awk '{ n += $1 } END { print n + 0 }')
           echo "Lines changed: $N"
           if   [ "$N" -gt "$XXL_THRESHOLD" ]; then LABEL="$XXL_LABEL"
           elif [ "$N" -gt "$XL_THRESHOLD"  ]; then LABEL="$XL_LABEL"
