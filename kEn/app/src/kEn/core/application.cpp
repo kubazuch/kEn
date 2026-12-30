@@ -32,7 +32,14 @@ using std::chrono_literals::operator""s;
 constexpr int kAwakeFrames = 3;
 constexpr int kAwakeTicks  = 2;
 
+// After an event: menus and tooltips open up to half a second later, and ImGuizmo turns its view cube over 40 frames
+constexpr auto kAwakeTimeAfterEvent  = 1s;
+constexpr int kAwakeFramesAfterEvent = 45;
+
 constexpr auto kCounterPeriod = 1s;
+
+// The system may end a timed wait early by about this much; that is not an event
+constexpr auto kWaitTolerance = 2ms;
 
 duration_t tick_duration(double tick_rate) {
   KEN_CORE_ASSERT(tick_rate > 0.0, "The tick rate must be positive");
@@ -80,8 +87,19 @@ void Application::request_redraw() {
 }
 
 void Application::stay_awake() {
-  awake_frames_ = kAwakeFrames;
+  awake_frames_ = std::max(awake_frames_, kAwakeFrames);
   awake_ticks_  = kAwakeTicks;
+}
+
+void Application::stay_awake_after_event() {
+  stay_awake();
+  awake_frames_ = kAwakeFramesAfterEvent;
+  awake_until_  = std::chrono::steady_clock::now() + kAwakeTimeAfterEvent;
+}
+
+bool Application::is_awake() const {
+  return spec_.frame_mode == FrameMode::Continuous || awake_frames_ > 0 || awake_ticks_ > 0 ||
+         std::chrono::steady_clock::now() < awake_until_;
 }
 
 bool Application::process_events(std::chrono::steady_clock::time_point counters_due) {
@@ -90,24 +108,38 @@ bool Application::process_events(std::chrono::steady_clock::time_point counters_
     stay_awake();
   }
 
-  if (spec_.frame_mode == FrameMode::Continuous || awake_frames_ > 0 || awake_ticks_ > 0) {
+  if (is_awake()) {
     KEN_PROFILE_SCOPE("Application::poll_events");
     window_->poll_events();
     return false;
   }
 
   KEN_PROFILE_SCOPE("Application::wait_events");
-  if (!spec_.enable_debug) {
+  const auto frame_due = spec_.enable_debug ? std::min(counters_due, imgui_due_) : imgui_due_;
+  if (frame_due == std::chrono::steady_clock::time_point::max()) {
     window_->wait_events();
     stay_awake();
     return true;
   }
 
-  window_->wait_events(counters_due - std::chrono::steady_clock::now() + 1ms);  // not to wake up just before it
-  if (std::chrono::steady_clock::now() < counters_due) {
+  window_->wait_events(frame_due - std::chrono::steady_clock::now() + kWaitTolerance);
+  if (std::chrono::steady_clock::now() + kWaitTolerance < frame_due) {
     stay_awake();
-  }  // else one frame is enough; an event that came at the same time has called stay_awake() itself
+  }  // else one frame is enough; an event that came at the same time keeps the loop awake by itself
   return true;
+}
+
+void Application::schedule_imgui_frame() {
+  imgui_due_ = std::chrono::steady_clock::time_point::max();
+  if (spec_.frame_mode == FrameMode::Continuous || minimized_) {
+    return;
+  }
+
+  if (const auto delay = imgui_layer_->time_to_next_change(); delay == duration_t::zero()) {
+    stay_awake();
+  } else if (delay) {
+    imgui_due_ = std::chrono::steady_clock::now() + *delay;
+  }
 }
 
 void Application::run() {
@@ -153,6 +185,7 @@ void Application::run() {
 
     render(std::chrono::duration<double>(lag).count() / std::chrono::duration<double>(tick_time_).count());
     awake_frames_ = std::max(awake_frames_ - 1, 0);
+    schedule_imgui_frame();
     KEN_PROFILE_FRAME();
   }
 }
@@ -192,7 +225,7 @@ void Application::render(double alpha) {
 }
 
 void Application::window_event_handler(BaseEvent& e) {
-  stay_awake();
+  stay_awake_after_event();
   if (dispatcher_.dispatch(e)) {
     return;
   }

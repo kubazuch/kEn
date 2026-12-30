@@ -59,9 +59,10 @@ struct ApplicationSpec {
  *  - **ImGui** passes are issued once per frame after all render passes.
  *
  *  With FrameMode::OnDemand the loop stops, updates included, while nothing happens, and time spent asleep is not
- *  simulated.  Every event and every @ref request_redraw() keeps it running for at least three more frames and two more
- *  ticks, and it does not stop while a key or a mouse button is held.  With ApplicationSpec::enable_debug one frame is
- *  drawn every second all the same, to keep the counters of the debug overlay current.
+ *  simulated.  Every @ref request_redraw() keeps it running for at least three more frames and two more ticks.  Every
+ *  event keeps it running for at least a second, for what ImGui shows some time after the input, e.g. tooltips, and it
+ *  does not stop while a key or a mouse button is held.  Single frames are drawn for the blinking text cursor of ImGui
+ *  and, with ApplicationSpec::enable_debug, every second to keep the counters of the debug overlay current.
  *
  *  Only one Application may exist at a time (asserted in the constructor).
  *  The global instance is accessible via @ref instance().
@@ -157,10 +158,19 @@ class Application {
   /** @brief Keeps the loop running for the frames and ticks that every wake-up guarantees. */
   void stay_awake();
 
+  /** @brief Keeps the loop running until ImGui has finished reacting to an event. */
+  void stay_awake_after_event();
+
+  /** @brief Returns true while the loop must not sleep. */
+  [[nodiscard]] bool is_awake() const;
+
   /** @brief Processes window events, sleeping first when nothing needs a frame. Returns true if it slept.
    *  @param counters_due  When fps() and tps() are updated next; the debug overlay ends the sleep then.
    */
   bool process_events(std::chrono::steady_clock::time_point counters_due);
+
+  /** @brief Plans the next frame that ImGui needs without an event. */
+  void schedule_imgui_frame();
 
   /** @brief Advances all layers by one fixed tick. */
   void update();
@@ -194,6 +204,8 @@ class Application {
   std::atomic<bool> redraw_requested_ = false;
   int awake_frames_                   = 0;  // frames and ticks left before the loop may sleep
   int awake_ticks_                    = 0;
+  std::chrono::steady_clock::time_point awake_until_;
+  std::chrono::steady_clock::time_point imgui_due_ = std::chrono::steady_clock::time_point::max();
   uint16_t fps_ = 0, tps_ = 0;
 
   // Last: layers may use all of the above until they are destroyed, also from their threads

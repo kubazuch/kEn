@@ -1,7 +1,9 @@
+#include <GLFW/glfw3.h>
 #include <gtest/gtest.h>
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -11,6 +13,7 @@
 #include <utility>
 
 #include <kEn/core/application.hpp>
+#include <kEn/core/glfw_library.hpp>
 #include <kEn/core/layer.hpp>
 #include <kEn/core/timestep.hpp>
 #include <kEn/core/window.hpp>
@@ -40,16 +43,21 @@ class CountingLayer final : public kEn::Layer {
     if (on_tick_) {
       on_tick_(delta);
     }
+    close_if_asked();  // here too: nothing is rendered while the window is minimized
   }
 
   void on_render(double /*alpha*/) override {
     ++counters_->frames;
+    close_if_asked();
+  }
+
+ private:
+  void close_if_asked() const {
     if (counters_->close) {
       kEn::Application::instance().main_window().close();
     }
   }
 
- private:
   Counters* counters_;
   std::function<void(kEn::Timestep)> on_tick_;
 };
@@ -58,12 +66,19 @@ class ApplicationLoop : public ::testing::Test {
  protected:
   void SetUp() override {
     if (kEn::Device::create_headless(kEn::Device::Api::OpenGL) != nullptr) {
+      glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);  // the mouse and the window manager must not wake the loop
       return;
     }
     if (KEN_REQUIRE_GL != 0) {
       FAIL() << "no OpenGL 4.5 context (built with KEN_REQUIRE_GL_TESTS)";
     }
     GTEST_SKIP() << "no OpenGL 4.5 context";
+  }
+
+  void TearDown() override {
+    if (glfw_.available()) {
+      glfwDefaultWindowHints();
+    }
   }
 
   /** @brief Runs @p app while @p script runs on another thread, then closes it. */
@@ -97,6 +112,9 @@ class ApplicationLoop : public ::testing::Test {
   }
 
   CountingLayer::Counters counters_;
+
+ private:
+  kEn::GlfwLibrary glfw_;  // keeps the window hints
 };
 
 TEST_F(ApplicationLoop, UsesTheRequestedTickRate) {
@@ -169,20 +187,144 @@ TEST_F(ApplicationLoop, CountersStayCurrentWhileTheDebugOverlayIsShown) {
     while (counters_.ticks < 90) {
       std::this_thread::sleep_for(5ms);
     }
-    // On a desktop the mouse or a focus change may rightly wake the window, so wait for it to be left alone
-    for (int attempt = 0; attempt < 10; ++attempt) {
-      std::this_thread::sleep_for(500ms);
-      const int before = counters_.frames;
-      std::this_thread::sleep_for(3s);
-      idle_frames = counters_.frames - before;
-      if (idle_frames <= 4) {
-        break;
-      }
-    }
+    std::this_thread::sleep_for(500ms);
+    const int before = counters_.frames;
+    std::this_thread::sleep_for(3s);
+    idle_frames = counters_.frames - before;
   });
   EXPECT_GE(idle_frames, 2);
   EXPECT_LE(idle_frames, 4);
   EXPECT_LE(app.fps(), 5);
+}
+
+/** @brief Runs a function in every ImGui frame, in a window of its own. */
+class WidgetLayer final : public kEn::Layer {
+ public:
+  explicit WidgetLayer(std::function<void()> widgets) : Layer("Widgets"), widgets_(std::move(widgets)) {}
+
+  void on_imgui() override {
+    ImGui::SetNextWindowPos({0, 0});
+    ImGui::SetNextWindowSize({320, 240});
+    ImGui::Begin("Widgets", nullptr, ImGuiWindowFlags_NoDecoration);
+    widgets_();
+    ImGui::End();
+  }
+
+ private:
+  std::function<void()> widgets_;
+};
+
+TEST_F(ApplicationLoop, ATabSelectedFromCodeIsShownInWhateverFrameThatHappens) {
+  // With such short ticks only the number of frames keeps the loop awake
+  kEn::Application app(
+      {.window_width = 320, .window_height = 240, .tick_rate = 1000.0, .frame_mode = kEn::FrameMode::OnDemand});
+  app.push_layer(std::make_unique<CountingLayer>(counters_));
+
+  std::atomic<int> frames_to_selection = 0;
+  std::atomic<int> requested           = 0;
+  std::atomic<int> shown               = 0;
+  app.push_layer(std::make_unique<WidgetLayer>([&] {
+    const bool select = frames_to_selection == 1;
+    if (select) {
+      requested = 1 - requested;
+    }
+    if (frames_to_selection > 0) {
+      --frames_to_selection;
+    }
+    ImGui::BeginTabBar("Tabs");
+    for (int i = 0; i < 2; ++i) {
+      const bool selected = select && requested == i;
+      if (ImGui::BeginTabItem(i == 0 ? "First" : "Second", nullptr,
+                              selected ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None)) {
+        shown = i;
+        ImGui::EndTabItem();
+      }
+    }
+    ImGui::EndTabBar();
+  }));
+
+  run_with(app, [&] {
+    std::this_thread::sleep_for(1500ms);  // start up
+    // A request keeps the loop running for three frames or a few more, so one of these is the last
+    for (int frame = 1; frame <= 6; ++frame) {
+      frames_to_selection = frame;
+      app.request_redraw();
+      std::this_thread::sleep_for(300ms);
+      EXPECT_EQ(shown, requested) << "selected in frame " << frame;
+      frames_to_selection = 0;
+    }
+  });
+  EXPECT_EQ(requested, shown);
+}
+
+TEST_F(ApplicationLoop, TheTextCursorBlinksWithFewFrames) {
+  kEn::Application app({.window_width = 320, .window_height = 240, .frame_mode = kEn::FrameMode::OnDemand});
+  app.push_layer(std::make_unique<CountingLayer>(counters_));
+
+  std::array<char, 16> text{};
+  std::atomic<int> blinks = 0;
+  int vertices            = 0;
+  app.push_layer(std::make_unique<WidgetLayer>([&] {
+    if (!ImGui::IsAnyItemActive()) {
+      ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::InputText("##text", text.data(), text.size());
+    // The cursor is the only thing that changes
+    if (const int current = ImGui::GetWindowDrawList()->VtxBuffer.Size; current != vertices) {
+      vertices = current;
+      ++blinks;
+    }
+  }));
+
+  int new_blinks = 0;
+  int new_frames = 0;
+  run_with(app, [&] {
+    std::this_thread::sleep_for(1500ms);  // start up
+    const int blinks_before = blinks;
+    const int frames_before = counters_.frames;
+    std::this_thread::sleep_for(2400ms);  // two periods
+    new_blinks = blinks - blinks_before;
+    new_frames = counters_.frames - frames_before;
+  });
+  EXPECT_GE(new_blinks, 3);
+  EXPECT_LE(new_blinks, 5);
+  EXPECT_LE(new_frames, 8);
+}
+
+TEST_F(ApplicationLoop, TooltipsAppearAfterTheMouseHasStopped) {
+  kEn::Application app({.window_width = 320, .window_height = 240, .frame_mode = kEn::FrameMode::OnDemand});
+
+  std::atomic<bool> move  = false;
+  std::atomic<bool> shown = false;
+  app.push_layer(std::make_unique<CountingLayer>(counters_, [&](kEn::Timestep /*delta*/) {
+    if (!move.exchange(false)) {
+      return;
+    }
+    // Calls the installed callbacks as GLFW does, since the real mouse cannot be moved
+    GLFWwindow* window = app.main_window().native_window();
+    const auto enter   = glfwSetCursorEnterCallback(window, nullptr);
+    glfwSetCursorEnterCallback(window, enter);
+    const auto position = glfwSetCursorPosCallback(window, nullptr);
+    glfwSetCursorPosCallback(window, position);
+    enter(window, GLFW_TRUE);
+    position(window, 100.0, 100.0);
+  }));
+  app.push_layer(std::make_unique<WidgetLayer>([&] {
+    ImGui::Button("Button", {300, 200});
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_Stationary)) {
+      shown = true;
+    }
+  }));
+
+  bool shown_in_time = false;
+  run_with(app, [&] {
+    std::this_thread::sleep_for(500ms);  // start up
+    move = true;
+    app.request_redraw();
+    std::this_thread::sleep_for(1s);
+    shown_in_time = shown;  // closing draws frames too
+  });
+  EXPECT_TRUE(shown_in_time);
 }
 
 /** @brief Has a worker that requests frames until the layer is destroyed. */
