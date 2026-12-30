@@ -7,16 +7,15 @@
 
 namespace kEn {
 
-DebugLayer::DebugLayer() : Layer("DebugLayer") {}
+DebugLayer::DebugLayer(Application& app) : Layer("DebugLayer"), app_(&app) {}
 
 void DebugLayer::on_imgui() {
   if (ImGui::Begin("DEBUG")) {
-    const Application& app = Application::instance();
-    ImGui::Text("FPS: %d", app.fps());
-    ImGui::Text("TPS: %d", app.tps());
-    bool vsync = app.main_window().vsync();
+    ImGui::Text("FPS: %d", app_->fps());
+    ImGui::Text("TPS: %d", app_->tps());
+    bool vsync = app_->main_window().vsync();
     if (ImGui::Checkbox("VSync", &vsync)) {
-      app.main_window().set_vsync(vsync);
+      app_->main_window().set_vsync(vsync);
     }
   }
   ImGui::End();

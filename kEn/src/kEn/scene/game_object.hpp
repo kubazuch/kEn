@@ -185,12 +185,23 @@ class GameObject {
   /** @{ */
 
   /**
-   * @brief Renders all components, then optionally recurses into children.
+   * @brief Draws all components, then optionally recurses into children.
+   * @param renderer  Renderer whose frame the components are drawn in.
    * @param shader    Shader program to use for this draw call.
    * @param alpha     Interpolation factor between the previous and current
    *                  simulation tick, used for smooth rendering.
    * @param recursive If true, recurses into child objects (default: true).
    */
+  void submit(SceneRenderer& renderer, Shader& shader, double alpha, bool recursive = true) const;
+
+  /**
+   * @brief Draws all components with GameComponent::render(), then optionally recurses into children.
+   * @param shader    Shader program to use for this draw call.
+   * @param alpha     Interpolation factor between the previous and current
+   *                  simulation tick, used for smooth rendering.
+   * @param recursive If true, recurses into child objects (default: true).
+   */
+  KEN_DEPRECATED("use submit() with a SceneRenderer")
   void render(Shader& shader, double alpha, bool recursive = true) const;
 
   /**
@@ -263,6 +274,9 @@ class GameObject {
 
  private:
   GameComponent& add_component(std::unique_ptr<GameComponent> to_add);
+
+  /** @brief Implements the deprecated render(). */
+  void render_components(Shader& shader, double alpha, bool recursive) const;
 
   /** @brief The registry of all GameObjects, created on first use and thus destroyed after every static GameObject. */
   static Registry<GameObject>& registry();

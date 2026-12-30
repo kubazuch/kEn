@@ -7,6 +7,7 @@
  */
 
 #include <filesystem>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <unordered_map>
@@ -23,6 +24,9 @@ struct aiScene;
 // NOLINTEND(readability-identifier-naming)
 
 namespace kEn {
+
+class Device;
+class SceneRenderer;
 
 /**
  * @brief A collection of @ref Mesh objects loaded from a single asset file.
@@ -52,24 +56,32 @@ class Model {
    * Assimp, generates MikkTSpace tangents for any mesh that lacks embedded
    * tangents, and uploads all geometry to immutable GPU buffers.
    *
+   * @param device    Device that creates the buffers and textures; must outlive the model.
    * @param path      Path relative to @c assets/models/.
    * @param sampler   Sampler description forwarded to each texture load.
    * @param flip_uvs  Pass @c true for assets whose UVs are vertically flipped
    *                  (e.g. OBJ files exported from certain tools).
    * @throws std::runtime_error if Assimp cannot open or parse the file.
    */
-  explicit Model(const std::filesystem::path& path, const SamplerDesc& sampler = {}, bool flip_uvs = false) {
-    load_model(kModelPath / path, sampler, flip_uvs);
-  }
+  explicit Model(Device& device, const std::filesystem::path& path, const SamplerDesc& sampler = {},
+                 bool flip_uvs = false);
+
+  /** @brief Loads the model on the device of the current Application. */
+  explicit Model(const std::filesystem::path& path, const SamplerDesc& sampler = {}, bool flip_uvs = false);
 
   DELETE_COPY_MOVE(Model);
 
   /**
-   * @brief Render all opaque meshes followed by all transparent meshes.
+   * @brief Draw all opaque meshes followed by all transparent meshes.
    *
+   * @param renderer   Renderer whose frame the model is drawn in.
    * @param shader     The active shader program.
    * @param transform  World transform of this model.
    */
+  void submit(SceneRenderer& renderer, Shader& shader, const Transform& transform) const;
+
+  /** @brief Draws the model with Renderer::default_instance(). */
+  KEN_DEPRECATED("use submit() with a SceneRenderer")
   void render(Shader& shader, const Transform& transform) const;
 
   /**
@@ -108,8 +120,8 @@ class Model {
   static constexpr std::string_view kModelPath = "assets/models";
 
  private:
-  void load_model(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs);
-  void process_node(aiNode* node, const aiScene* scene, const SamplerDesc& sampler,
+  void load_model(Device& device, const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs);
+  void process_node(Device& device, aiNode* node, const aiScene* scene, const SamplerDesc& sampler,
                     const std::filesystem::path& directory);
 
   std::vector<Mesh> opaque_meshes_;
@@ -117,14 +129,15 @@ class Model {
 };
 
 /**
- * @brief Models loaded by @ref Model::load(), keyed by path.
+ * @brief Loads models and keeps them, keyed by path.
  *
- * Owned by the Application and destroyed before its Device, because models hold GPU resources.
+ * The Application owns the one behind @ref Model::load(). Must be destroyed before the Device it loads to.
  */
 // TODO(kuzu): move towards central asset manager
 class ModelCache final {
  public:
-  ModelCache()  = default;
+  /** @brief Creates an empty cache that loads models to @p device. */
+  explicit ModelCache(Device& device) : device_(&device) {}
   ~ModelCache() = default;
   DELETE_COPY_MOVE(ModelCache);
 
@@ -132,6 +145,7 @@ class ModelCache final {
   std::shared_ptr<Model> load(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs);
 
  private:
+  Device* device_;
   std::unordered_map<std::filesystem::path, std::shared_ptr<Model>> models_;
 };
 

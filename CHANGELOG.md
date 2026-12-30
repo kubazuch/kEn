@@ -5,6 +5,34 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 
 ## [Unreleased]
 
+### Added
+
+- `ApplicationSpec::tick_rate` sets the number of updates per second, and `Application::tick_time()` returns their
+  duration.
+- `ApplicationSpec::frame_mode`: with `FrameMode::OnDemand` the application sleeps until there is an event or a call to
+  `Application::request_redraw()`, which any thread may make. The default, `FrameMode::Continuous`, draws all the time.
+- `SceneRenderer`: an instance with its own camera, lights and ambient colour. `Renderer::default_instance()` returns the
+  one behind the static functions, for code that is only partly migrated.
+- `GameObject::submit`, `GameComponent::submit`, `Model::submit` and `Mesh::submit` draw with a given `SceneRenderer`.
+- `Model` and `Mesh` can be created on a given `Device`, without an `Application`.
+
+### Changed
+
+- **Breaking:** `ImguiLayer`, `DebugLayer` and `ModelCache` take what they use as constructor arguments. Only affects code
+  that creates them itself; `Application` does it for you.
+
+### Deprecated
+
+- The static functions of `Renderer`. Migration: keep a `SceneRenderer renderer{device.context()}`, call the same
+  functions on it, and leave out the context in `begin_scene`.
+- `GameObject::render`, `Model::render`, `Mesh::render` and `ModelComponent::render`. Migration: call `submit` with the
+  `SceneRenderer` first. Components that override `GameComponent::render` keep working.
+- `Application::kTickTime`. Migration: `Application::tick_time()`.
+
+### Fixed
+
+- Pressing the eighth mouse button wrote outside an array.
+
 ## [0.13.0] - 2026-12-29
 
 ### Added

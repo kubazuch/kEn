@@ -16,12 +16,16 @@
 #include <mEn/vec3.hpp>
 #include <mEn/vec4.hpp>
 
+#include <kEn/core/core.hpp>
 #include <kEn/core/transform.hpp>
 #include <kEn/renderer/material.hpp>
 #include <kEn/renderer/shader.hpp>
 #include <kEn/renderer/vertex_input.hpp>
 
 namespace kEn {
+
+class Device;
+class SceneRenderer;
 
 /**
  * @brief Per-vertex data uploaded to the GPU.
@@ -44,8 +48,8 @@ struct Vertex {
  * and the CPU copies are discarded immediately.  The mesh is therefore
  * move-only; copying is deleted because the VAO cannot be duplicated cheaply.
  *
- * @ref render applies the material uniforms and issues a single indexed draw
- * call via @ref Renderer::submit.
+ * @ref submit applies the material uniforms and issues a single indexed draw
+ * call through a @ref SceneRenderer.
  */
 class Mesh {
  public:
@@ -55,11 +59,16 @@ class Mesh {
   /**
    * @brief Upload vertex and index data to immutable GPU buffers.
    *
+   * @param device         Device that creates the buffers; must outlive the mesh.
    * @param mesh_name      Debug name (stored as-is).
    * @param vertices       Vertex data; copied into a GPU buffer and then discarded.
    * @param indices        Index data; copied into a GPU buffer and then discarded.
    * @param mesh_material  Surface material moved into the mesh.
    */
+  Mesh(Device& device, std::string_view mesh_name, const std::vector<Vertex>& vertices,
+       const std::vector<uint32_t>& indices, kEn::Material mesh_material);
+
+  /** @brief Creates the mesh on the device of the current Application. */
   Mesh(std::string_view mesh_name, const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices,
        kEn::Material mesh_material);
 
@@ -71,9 +80,14 @@ class Mesh {
   /**
    * @brief Apply the material and issue an indexed draw call.
    *
+   * @param renderer   Renderer whose frame the mesh is drawn in.
    * @param shader     The active shader program.
    * @param transform  World transform uploaded as model matrix uniforms.
    */
+  void submit(SceneRenderer& renderer, Shader& shader, const Transform& transform) const;
+
+  /** @brief Draws the mesh with Renderer::default_instance(). */
+  KEN_DEPRECATED("use submit() with a SceneRenderer")
   void render(Shader& shader, const Transform& transform) const;
 
   /**

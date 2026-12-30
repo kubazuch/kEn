@@ -27,7 +27,7 @@
 #include <kEn/renderer/material.hpp>
 #include <kEn/renderer/render_context.hpp>
 #include <kEn/renderer/render_state.hpp>
-#include <kEn/renderer/renderer.hpp>
+#include <kEn/renderer/scene_renderer.hpp>
 #include <kEn/renderer/shader.hpp>
 #include <kEn/renderer/texture_format.hpp>
 #include <kEn/scene/assets/model.hpp>
@@ -41,7 +41,7 @@ namespace {
 
 class DemoLayer : public kEn::Layer {
  public:
-  DemoLayer() : Layer("Demo"), device_(kEn::device()) {
+  DemoLayer() : Layer("Demo"), device_(kEn::device()), renderer_(device_.context()) {
     dispatcher_.subscribe(this, &DemoLayer::on_key_pressed);
     dispatcher_.subscribe(this, &DemoLayer::on_mouse_scroll);
     dispatcher_.subscribe(this, &DemoLayer::on_window_resize);
@@ -88,11 +88,11 @@ class DemoLayer : public kEn::Layer {
     const auto floor_model = kEn::Model::load("cube/cube.obj");
     floor_obj_.emplace_component<kEn::ModelComponent>(floor_model);
 
-    // --- Register lights (once -- SceneData never clears them) ---
-    kEn::Renderer::add_light(*point_light_);
-    kEn::Renderer::add_light(*dir_light_);
-    kEn::Renderer::add_light(*spot_light_);
-    kEn::Renderer::set_ambient(ambient_color_);
+    // --- Register lights (once -- the renderer keeps them) ---
+    renderer_.add_light(*point_light_);
+    renderer_.add_light(*dir_light_);
+    renderer_.add_light(*spot_light_);
+    renderer_.set_ambient(ambient_color_);
 
     // --- Shader ---
     phong_shader_ = device_.create_shader("phong");
@@ -136,6 +136,12 @@ class DemoLayer : public kEn::Layer {
     floor_obj_.update(delta, time);
     point_light_obj_.update(delta, time);
     dir_light_obj_.update(delta, time);
+
+    if (animate_light_) {
+      light_angle_ += static_cast<float>(delta.seconds());
+      point_light_obj_.transform().set_local_pos({2.2F * mEn::cos(light_angle_), 2.F, 2.2F * mEn::sin(light_angle_)});
+      kEn::Application::instance().request_redraw();
+    }
   }
 
   void on_render(double alpha) override {
@@ -152,10 +158,10 @@ class DemoLayer : public kEn::Layer {
       shadow_map_fb_->clear_depth();
       device_.context().set_depth_state(*depth_state_);
       device_.context().set_raster_state(*raster_front_cull_);
-      kEn::Renderer::begin_scene(light_pos, light_view, kLightProj, device_.context());
-      floor_obj_.render(*shadow_shader_, alpha);
-      model_obj_.render(*shadow_shader_, alpha);
-      kEn::Renderer::end_scene();
+      renderer_.begin_scene(light_pos, light_view, kLightProj);
+      floor_obj_.submit(renderer_, *shadow_shader_, alpha);
+      model_obj_.submit(renderer_, *shadow_shader_, alpha);
+      renderer_.end_scene();
     }
 
     // --- Main pass ---
@@ -166,8 +172,8 @@ class DemoLayer : public kEn::Layer {
     device_.context().set_depth_state(*depth_state_);
     device_.context().set_raster_state(wireframe_ ? *raster_wireframe_ : *raster_back_cull_);
 
-    kEn::Renderer::begin_scene(*camera_, device_.context());
-    kEn::Renderer::prepare(*phong_shader_);
+    renderer_.begin_scene(*camera_);
+    renderer_.prepare(*phong_shader_);
 
     device_.context().bind_attachment(kShadowMapSlot, kEn::ShaderStage::Fragment, *shadow_map_fb_->depth_attachment());
     phong_shader_->set_uniform("u_ShadowMap", static_cast<int>(kShadowMapSlot));
@@ -177,10 +183,10 @@ class DemoLayer : public kEn::Layer {
     phong_shader_->set_uniform("u_UseNormalMap", use_normal_map_);
     phong_shader_->set_uniform("u_UseSpecularMap", use_specular_map_);
 
-    floor_obj_.render(*phong_shader_, alpha);
-    model_obj_.render(*phong_shader_, alpha);
+    floor_obj_.submit(renderer_, *phong_shader_, alpha);
+    model_obj_.submit(renderer_, *phong_shader_, alpha);
 
-    kEn::Renderer::end_scene();
+    renderer_.end_scene();
 
     device_.context().bind_default_framebuffer();
     const kEn::Window& win = kEn::Application::instance().main_window();
@@ -237,12 +243,24 @@ class DemoLayer : public kEn::Layer {
       ImGui::Checkbox("Normal Map", &use_normal_map_);
       ImGui::Checkbox("Specular Map", &use_specular_map_);
       if (ImGui::ColorEdit3("Ambient", mEn::value_ptr(ambient_color_))) {
-        kEn::Renderer::set_ambient(ambient_color_);
+        renderer_.set_ambient(ambient_color_);
       }
       ImGui::Checkbox("Shadows", &shadows_enabled_);
       if (shadows_enabled_) {
         ImGui::SliderFloat("Shadow Bias", &shadow_bias_, 0.0001F, 0.05F, "%.4f");
       }
+    }
+    ImGui::End();
+
+    // --- Main loop ---
+    if (ImGui::Begin("Main Loop")) {
+      auto& app      = kEn::Application::instance();
+      bool on_demand = app.frame_mode() == kEn::FrameMode::OnDemand;
+      if (ImGui::Checkbox("Render on demand", &on_demand)) {
+        app.set_frame_mode(on_demand ? kEn::FrameMode::OnDemand : kEn::FrameMode::Continuous);
+      }
+      ImGui::Checkbox("Animate the point light", &animate_light_);
+      ImGui::Text("Frames drawn: %llu", static_cast<unsigned long long>(++frame_count_));  // NOLINT(google-runtime-int)
     }
     ImGui::End();
 
@@ -303,6 +321,7 @@ class DemoLayer : public kEn::Layer {
 
   kEn::EventDispatcher dispatcher_;
   kEn::Device& device_;
+  kEn::SceneRenderer renderer_;
 
   // Parent declared before child so it outlives it (members destroyed in reverse declaration order)
   kEn::GameObject camera_obj_;
@@ -335,6 +354,9 @@ class DemoLayer : public kEn::Layer {
   bool viewport_focused_   = false;
   bool viewport_hovered_   = false;
   bool wireframe_          = false;
+  bool animate_light_      = false;
+  float light_angle_       = 0.F;
+  uint64_t frame_count_    = 0;
   bool use_normal_map_     = true;
   bool use_specular_map_   = true;
   mEn::Vec3 ambient_color_ = {0.05F, 0.05F, 0.08F};
