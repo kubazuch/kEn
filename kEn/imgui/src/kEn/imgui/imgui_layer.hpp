@@ -1,8 +1,10 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <kEn/core/layer.hpp>
+#include <kEn/core/timestep.hpp>
 #include <kEn/event/event.hpp>
 
 /** @file
@@ -74,6 +76,17 @@ class ImguiLayer final : public Layer {
 
   /** @brief Returns the renderer backend. Only valid while the layer is attached. */
   [[nodiscard]] ImguiBackend& backend() const { return *backend_; }
+
+  /**
+   * @brief Returns how long the picture of the last ImGui frame stays valid if there is no input.
+   *
+   * Zero while a tab selected from code is being switched to, a tab bar scrolls or a modal background fades; the time
+   * to the next blink of the text cursor while a text field is active; empty when nothing changes by itself. Effects
+   * that follow input, such as delayed tooltips, are not included.
+   *
+   * @pre The layer is attached and no ImGui frame is open.
+   */
+  [[nodiscard]] std::optional<duration_t> time_to_next_change() const;
 
  private:
   /**

@@ -9,6 +9,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 
 - With `FrameMode::OnDemand` the counters of the debug overlay froze while the application slept. It now draws one frame
   per second when `ApplicationSpec::enable_debug` is set, and `Application::fps()` and `tps()` include the time asleep.
+- With `FrameMode::OnDemand` the application fell asleep before ImGui had finished: delayed tooltips did not appear, the
+  text cursor did not blink, the view cube stopped half-way and a tab selected from code was not shown. Applications
+  need not request frames for these any more. After an event the loop now runs for at least one second.
 
 ## [0.14.0] - 2026-12-30
 
