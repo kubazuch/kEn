@@ -3,6 +3,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 
@@ -10,6 +11,7 @@
 #include <kEn/core/input/key_codes.hpp>
 #include <kEn/core/input/mouse_codes.hpp>
 #include <kEn/core/log.hpp>
+#include <kEn/core/timestep.hpp>
 #include <kEn/event/application_events.hpp>
 #include <kEn/event/key_events.hpp>
 #include <kEn/event/mouse_events.hpp>
@@ -153,6 +155,10 @@ void Window::close() {
 void Window::poll_events() { glfwPollEvents(); }  // NOLINT(readability-convert-member-functions-to-static)
 
 void Window::wait_events() { glfwWaitEvents(); }  // NOLINT(readability-convert-member-functions-to-static)
+
+void Window::wait_events(duration_t timeout) {  // NOLINT(readability-convert-member-functions-to-static)
+  glfwWaitEventsTimeout(std::max(std::chrono::duration<double>(timeout).count(), 0.0));
+}
 
 void Window::wake_up() { glfwPostEmptyEvent(); }
 

@@ -12,6 +12,7 @@
 
 #include <kEn/core/glfw_library.hpp>
 #include <kEn/core/input/mod_keys.hpp>
+#include <kEn/core/timestep.hpp>
 #include <kEn/event/event.hpp>
 
 /** @file
@@ -84,6 +85,9 @@ class Window {
 
   /** @brief Sleeps until there is an OS event or a call to @ref wake_up(), then processes all pending events. */
   void wait_events();
+
+  /** @brief Like @ref wait_events(), but sleeps for at most @p timeout. */
+  void wait_events(duration_t timeout);
 
   /** @brief Ends the current or the next @ref wait_events(). May be called from any thread. */
   static void wake_up();

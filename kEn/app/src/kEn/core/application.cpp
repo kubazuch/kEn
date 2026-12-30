@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -24,9 +25,14 @@ namespace kEn {
 
 namespace {
 
+using std::chrono_literals::operator""ms;
+using std::chrono_literals::operator""s;
+
 // ImGui needs a few frames to settle after an event, and an update has to see every event before the loop sleeps
 constexpr int kAwakeFrames = 3;
 constexpr int kAwakeTicks  = 2;
+
+constexpr auto kCounterPeriod = 1s;
 
 duration_t tick_duration(double tick_rate) {
   KEN_CORE_ASSERT(tick_rate > 0.0, "The tick rate must be positive");
@@ -78,7 +84,7 @@ void Application::stay_awake() {
   awake_ticks_  = kAwakeTicks;
 }
 
-bool Application::process_events() {
+bool Application::process_events(std::chrono::steady_clock::time_point counters_due) {
   // A request made after this line wakes wait_events() up
   if (redraw_requested_.exchange(false) || window_->has_held_input()) {
     stay_awake();
@@ -91,23 +97,31 @@ bool Application::process_events() {
   }
 
   KEN_PROFILE_SCOPE("Application::wait_events");
-  window_->wait_events();
-  stay_awake();
+  if (!spec_.enable_debug) {
+    window_->wait_events();
+    stay_awake();
+    return true;
+  }
+
+  window_->wait_events(counters_due - std::chrono::steady_clock::now() + 1ms);  // not to wake up just before it
+  if (std::chrono::steady_clock::now() < counters_due) {
+    stay_awake();
+  }  // else one frame is enough; an event that came at the same time has called stay_awake() itself
   return true;
 }
 
 void Application::run() {
-  using clock = std::chrono::high_resolution_clock;
+  using clock = std::chrono::steady_clock;
   duration_t lag{};
-  duration_t second{};
   auto previous_time = clock::now();
+  auto counted_since = previous_time;
 
   size_t frames = 0;
   size_t ticks  = 0;
 
   stay_awake();
   while (running_) {
-    if (process_events()) {
+    if (process_events(counted_since + kCounterPeriod)) {
       previous_time = clock::now();
     }
 
@@ -116,7 +130,6 @@ void Application::run() {
     previous_time           = current_time;
 
     lag += std::chrono::duration_cast<duration_t>(delta);
-    second += std::chrono::duration_cast<duration_t>(delta);
 
     while (lag >= tick_time_) {
       update();
@@ -128,14 +141,14 @@ void Application::run() {
     }
 
     ++frames;
-    if (second > std::chrono::seconds(1)) {
-      const uint16_t seconds = static_cast<uint16_t>(std::chrono::duration_cast<std::chrono::seconds>(second).count());
+    if (const auto elapsed = current_time - counted_since; elapsed >= kCounterPeriod) {
+      const double seconds = std::chrono::duration<double>(elapsed).count();
 
-      fps_   = static_cast<uint16_t>(frames / seconds);
-      tps_   = static_cast<uint16_t>(ticks / seconds);
-      frames = 0;
-      ticks  = 0;
-      second = duration_t{};
+      fps_          = static_cast<uint16_t>(std::lround(static_cast<double>(frames) / seconds));
+      tps_          = static_cast<uint16_t>(std::lround(static_cast<double>(ticks) / seconds));
+      frames        = 0;
+      ticks         = 0;
+      counted_since = current_time;
     }
 
     render(std::chrono::duration<double>(lag).count() / std::chrono::duration<double>(tick_time_).count());

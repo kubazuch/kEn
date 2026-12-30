@@ -60,7 +60,8 @@ struct ApplicationSpec {
  *
  *  With FrameMode::OnDemand the loop stops, updates included, while nothing happens, and time spent asleep is not
  *  simulated.  Every event and every @ref request_redraw() keeps it running for at least three more frames and two more
- *  ticks, and it does not stop while a key or a mouse button is held.
+ *  ticks, and it does not stop while a key or a mouse button is held.  With ApplicationSpec::enable_debug one frame is
+ *  drawn every second all the same, to keep the counters of the debug overlay current.
  *
  *  Only one Application may exist at a time (asserted in the constructor).
  *  The global instance is accessible via @ref instance().
@@ -139,10 +140,12 @@ class Application {
    */
   static Application& instance() { return ScopedInstance<Application>::get(); }
 
-  /** @brief Frames per second measured over the last completed second, not counting time spent asleep. */
+  /** @brief Frames drawn per second, updated once per second. In FrameMode::OnDemand it covers the time asleep too,
+   *         and is not updated during it unless ApplicationSpec::enable_debug is set.
+   */
   [[nodiscard]] uint16_t fps() const { return fps_; }
 
-  /** @brief Ticks per second measured over the last completed second, not counting time spent asleep. */
+  /** @brief Ticks per second; see @ref fps(). */
   [[nodiscard]] uint16_t tps() const { return tps_; }
 
   DELETE_COPY_MOVE(Application);
@@ -154,8 +157,10 @@ class Application {
   /** @brief Keeps the loop running for the frames and ticks that every wake-up guarantees. */
   void stay_awake();
 
-  /** @brief Processes window events, sleeping first when nothing needs a frame. Returns true if it slept. */
-  bool process_events();
+  /** @brief Processes window events, sleeping first when nothing needs a frame. Returns true if it slept.
+   *  @param counters_due  When fps() and tps() are updated next; the debug overlay ends the sleep then.
+   */
+  bool process_events(std::chrono::steady_clock::time_point counters_due);
 
   /** @brief Advances all layers by one fixed tick. */
   void update();
