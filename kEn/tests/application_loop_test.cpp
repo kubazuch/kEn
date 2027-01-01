@@ -8,16 +8,18 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <thread>
 #include <utility>
 
 #include <kEn/core/application.hpp>
-#include <kEn/core/glfw_library.hpp>
 #include <kEn/core/layer.hpp>
 #include <kEn/core/timestep.hpp>
 #include <kEn/core/window.hpp>
 #include <kEn/renderer/device.hpp>
+
+#include "hidden_windows.hpp"
 
 namespace {
 
@@ -66,19 +68,13 @@ class ApplicationLoop : public ::testing::Test {
  protected:
   void SetUp() override {
     if (kEn::Device::create_headless(kEn::Device::Api::OpenGL) != nullptr) {
-      glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);  // the mouse and the window manager must not wake the loop
+      hidden_windows_.emplace();  // the mouse and the window manager must not wake the loop
       return;
     }
     if (KEN_REQUIRE_GL != 0) {
       FAIL() << "no OpenGL 4.5 context (built with KEN_REQUIRE_GL_TESTS)";
     }
     GTEST_SKIP() << "no OpenGL 4.5 context";
-  }
-
-  void TearDown() override {
-    if (glfw_.available()) {
-      glfwDefaultWindowHints();
-    }
   }
 
   /** @brief Runs @p app while @p script runs on another thread, then closes it. */
@@ -114,7 +110,7 @@ class ApplicationLoop : public ::testing::Test {
   CountingLayer::Counters counters_;
 
  private:
-  kEn::GlfwLibrary glfw_;  // keeps the window hints
+  std::optional<HiddenWindows> hidden_windows_;
 };
 
 TEST_F(ApplicationLoop, UsesTheRequestedTickRate) {

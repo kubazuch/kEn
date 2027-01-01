@@ -8,6 +8,8 @@
 #include <kEn/core/window.hpp>
 #include <kEn/renderer/device.hpp>
 
+#include "../tests/hidden_windows.hpp"
+
 namespace {
 
 class ClosingLayer final : public kEn::Layer {
@@ -31,6 +33,7 @@ int main() {
     return KEN_REQUIRE_GL != 0 ? 1 : 77;
   }
 
+  const HiddenWindows hidden_windows;
   int updates = 0;
   for (int run = 0; run < 2; ++run) {
     kEn::Application app({.window_width = 320, .window_height = 240});

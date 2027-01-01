@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 
 #include <kEn/core/layer.hpp>
 #include <kEn/core/timestep.hpp>
@@ -45,7 +46,12 @@ class ImguiLayer final : public Layer {
   ImguiLayer(Device& device, Window& window);
   ~ImguiLayer() override;
 
-  /** @brief Initializes the ImGui context and renderer backend. */
+  /**
+   * @brief Initializes the ImGui context and renderer backend.
+   *
+   * The window layout is kept in @c imgui.ini next to the executable. Set @c ImGui::GetIO().IniFilename afterwards to
+   * keep it elsewhere, or to null not to keep it.
+   */
   void on_attach() override;
 
   /** @brief Shuts down the renderer backend and destroys the ImGui context. */
@@ -105,6 +111,7 @@ class ImguiLayer final : public Layer {
   Window* window_;
   std::unique_ptr<ImguiBackend> backend_;
   EventDispatcher dispatcher_;
+  std::string ini_file_;  // ImGui keeps a pointer to it
   bool block_events_ = true;
 };
 

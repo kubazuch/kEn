@@ -20,6 +20,8 @@
 #include <kEn/scene/assets/model.hpp>
 #include <kEn/scene/game_object.hpp>
 
+#include "hidden_windows.hpp"
+
 namespace {
 
 /** @brief Records its name when it is detached. */
@@ -78,6 +80,7 @@ TEST(Lifetime, ApplicationsCanFollowEachOther) {
     GTEST_SKIP() << "no OpenGL 4.5 context";
   }
 
+  const HiddenWindows hidden_windows;
   for (int run = 0; run < 2; ++run) {
     std::weak_ptr<kEn::Model> model;
     {
