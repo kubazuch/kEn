@@ -40,7 +40,8 @@ class ProbeLayer final : public kEn::Layer {
 
   void on_attach() override {
     ImGui::GetIO().IniFilename = nullptr;
-    *model_                    = kEn::Model::load("triangle.obj");
+    kEn::device().files().mount(KEN_TEST_ASSETS);
+    *model_ = kEn::Model::load("triangle.obj");
     EXPECT_EQ(model_->lock(), kEn::Model::load("triangle.obj"));
   }
   void on_update(kEn::Timestep /*delta*/, kEn::Timestep /*time*/) override {

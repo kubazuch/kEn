@@ -1,9 +1,11 @@
 #include "opengl_device.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string_view>
 #include <utility>
 
@@ -17,6 +19,9 @@
 #include <kEn/renderer/texture.hpp>
 #include <kEn/renderer/texture_format.hpp>
 #include <kEn/renderer/vertex_input.hpp>
+#include <kEn/util/virtual_file_system.hpp>
+
+#include <embedded_shaders.hpp>
 
 #include "opengl_buffer.hpp"
 #include "opengl_framebuffer.hpp"
@@ -27,6 +32,12 @@
 #include "opengl_vertex_input.hpp"
 
 namespace kEn {
+
+namespace {
+
+constexpr EmbeddedFile kEngineFiles[] = {KEN_EMBEDDED_SHADERS};
+
+}  // namespace
 
 std::unique_ptr<Device> Device::create(Device::Api api, GLFWwindow* window, bool enable_debug) {
   switch (api) {
@@ -55,13 +66,13 @@ std::unique_ptr<Device> Device::create_headless(Device::Api api, bool enable_deb
   KEN_UNREACHABLE();
 }
 
-OpenglDevice::OpenglDevice(GLFWwindow* window, bool enable_debug) : swap_chain_(window) {
+OpenglDevice::OpenglDevice(GLFWwindow* window, bool enable_debug) : Device(kEngineFiles), swap_chain_(window) {
   swap_chain_.init();
   render_context_.init(enable_debug);
 }
 
 OpenglDevice::OpenglDevice(std::unique_ptr<OpenglHeadlessWindow> window, bool enable_debug)
-    : headless_window_(std::move(window)), swap_chain_(headless_window_->native_window()) {
+    : Device(kEngineFiles), headless_window_(std::move(window)), swap_chain_(headless_window_->native_window()) {
   swap_chain_.init();
   render_context_.init(enable_debug);
 }
@@ -90,11 +101,11 @@ std::shared_ptr<Shader> OpenglDevice::create_shader(std::string_view name, std::
 }
 
 std::shared_ptr<Shader> OpenglDevice::create_shader(const std::filesystem::path& path, ShaderConfig config) {
-  return std::make_shared<OpenglShader>(path, config);
+  return std::make_shared<OpenglShader>(files(), path, config);
 }
 
 std::shared_ptr<Shader> OpenglDevice::create_compute_shader(const std::filesystem::path& path) {
-  return std::make_shared<OpenglShader>(path, OpenglShader::ComputeTag{});
+  return std::make_shared<OpenglShader>(files(), path, OpenglShader::ComputeTag{});
 }
 
 std::shared_ptr<Texture> OpenglDevice::create_texture(const TextureDesc& desc, const SamplerDesc& sampler) {
@@ -116,17 +127,20 @@ std::shared_ptr<Texture> OpenglDevice::create_texture(const TextureDesc& desc, c
 
 std::shared_ptr<Texture> OpenglDevice::create_texture(const std::filesystem::path& path, const SamplerDesc& sampler,
                                                       TextureFormat format, std::uint32_t mip_levels) {
-  if (const auto it = loaded_textures_.find(path); it != loaded_textures_.end()) {
+  const std::filesystem::path file = files().disk_path(path);
+  if (const auto it = loaded_textures_.find(file); it != loaded_textures_.end()) {
     return it->second;
   }
 
-  return loaded_textures_[path] = std::make_shared<OpenglTexture2D>(path, sampler, format, mip_levels);
+  return loaded_textures_[file] = std::make_shared<OpenglTexture2D>(file, sampler, format, mip_levels);
 }
 
 std::shared_ptr<Texture> OpenglDevice::create_cubemap(const std::array<std::filesystem::path, 6>& faces,
                                                       const SamplerDesc& sampler, TextureFormat format,
                                                       std::uint32_t mip_levels) {
-  return std::make_shared<OpenglTextureCube>(faces, sampler, format, mip_levels);
+  std::array<std::filesystem::path, 6> face_files;
+  std::ranges::transform(faces, face_files.begin(), [this](const auto& face) { return files().disk_path(face); });
+  return std::make_shared<OpenglTextureCube>(face_files, sampler, format, mip_levels);
 }
 
 std::unique_ptr<VertexInput> OpenglDevice::create_vertex_input() { return std::make_unique<OpenglVertexInput>(); }

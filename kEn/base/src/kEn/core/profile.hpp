@@ -4,8 +4,9 @@
  *  @ingroup ken
  *
  *  Tracy profiler instrumentation. With the TRACY_ENABLE CMake option off every macro expands to nothing and Tracy
- *  is not needed. Scope macros open a zone that ends with the enclosing block; several may share a block if they are
- *  on different lines.
+ *  is not needed. With it on, nothing is collected until the Tracy profiler connects; its version has to match the one
+ *  fetched in cmake/dependencies.cmake. Scope macros open a zone that ends with the enclosing block; several may share
+ * a block if they are on different lines.
  */
 
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)

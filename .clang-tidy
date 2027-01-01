@@ -56,6 +56,7 @@ CheckOptions:
   # The check does not know that <chrono> provides the literals of libc++, e.g. operator""ms
   - { key: misc-include-cleaner.IgnoreHeaders, value: '__chrono[/\\].*;[/\\]chrono' }
   - { key: readability-identifier-naming.NamespaceCase, value: lower_case }
+  - { key: readability-identifier-naming.NamespaceIgnoredRegexp, value: "^[km]En$" }
   - { key: readability-identifier-naming.ClassCase, value: CamelCase }
   - { key: readability-identifier-naming.StructCase, value: CamelCase }
   - {

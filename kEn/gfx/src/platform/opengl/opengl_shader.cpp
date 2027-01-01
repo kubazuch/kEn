@@ -2,21 +2,17 @@
 
 #include <glad/gl.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <memory>
 #include <optional>
 #include <regex>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -24,6 +20,10 @@
 #include <kEn/core/log.hpp>
 #include <kEn/core/profile.hpp>
 #include <kEn/renderer/shader.hpp>
+#include <kEn/util/utf8_path.hpp>
+#include <kEn/util/virtual_file_system.hpp>
+
+#include "glsl_preprocessor.hpp"
 
 namespace kEn {
 
@@ -46,37 +46,6 @@ constexpr const char* shader_stage_name(GLenum type) {
     default:
       return "UNKNOWN";
   }
-}
-
-std::filesystem::path normalize_key(const std::filesystem::path& filePath, bool internal) {
-  if (internal) {
-    return (std::filesystem::path{"__internal__"} / filePath).lexically_normal();
-  }
-
-  std::error_code ec;
-  auto p = std::filesystem::weakly_canonical(filePath, ec);
-  if (ec) {
-    p = std::filesystem::absolute(filePath).lexically_normal();
-  }
-
-  return p;
-}
-
-std::string display_name_for(const std::filesystem::path& key, bool internal) {
-  if (internal) {
-    return (std::string{"<internal>/"} + key.filename().string());
-  }
-
-  // keep logs readable: prefer path relative to kShaderPath when possible
-  std::error_code ec;
-  const auto rel = std::filesystem::relative(key, OpenglShader::kShaderPath, ec);
-  if (!ec) {
-    const auto dotdot = std::filesystem::path("..");
-    if (rel.begin() != rel.end() && *rel.begin() != dotdot) {
-      return rel.string();
-    }
-  }
-  return key.string();
 }
 
 std::string annotate_glsl_log(std::string_view raw, const std::vector<std::string>& map) {
@@ -105,142 +74,6 @@ std::string annotate_glsl_log(std::string_view raw, const std::vector<std::strin
 }
 
 }  // namespace
-
-const std::regex OpenglShader::kIncludeRegex(R"(^\s*#\s*include\s+\"(.+)\"\s*$)");
-const std::regex OpenglShader::kPragmaOnceRegex(R"(^\s*#\s*pragma\s+once\s*$)");
-
-struct OpenglShader::PreprocessContext {
-  std::unordered_set<std::filesystem::path> in_progress;
-  std::unordered_set<std::filesystem::path> once_included;
-  std::unordered_map<std::filesystem::path, size_t> path_to_id;
-  std::vector<std::string> id_to_name;
-
-  size_t id(const std::filesystem::path& key, std::string_view display_name) {
-    auto [it, inserted] = path_to_id.emplace(key, id_to_name.size());
-    if (inserted) {
-      id_to_name.emplace_back(display_name);
-    }
-    return it->second;
-  }
-};
-
-std::string OpenglShader::read_shader_src_internal(const std::filesystem::path& filePath, PreprocessContext& ctx,
-                                                   bool internal) {
-  const auto key_path = normalize_key(filePath, internal);
-  const auto this_id  = ctx.id(key_path, display_name_for(key_path, internal));
-
-  // Detect circular dependencies
-  if (ctx.in_progress.contains(key_path)) {
-    if (!internal) {
-      KEN_CORE_WARN("Circular shader include detected at: {}", display_name_for(key_path, internal));
-    }
-    return "";
-  }
-
-  // #pragma once support
-  if (ctx.once_included.contains(key_path)) {
-    return "";
-  }
-
-  ctx.in_progress.insert(key_path);
-
-  // Load shader from internal libs or read file from disk
-  std::unique_ptr<std::istream> stream;
-  if (internal) {
-    auto key      = filePath.string();
-    const auto it = kInternalLibs.find(key);
-    if (it == kInternalLibs.end()) {
-      KEN_CORE_ERROR("Internal shader include not found: {}", key);
-      ctx.in_progress.erase(key_path);
-      return "";
-    }
-
-    stream = std::make_unique<std::stringstream>(std::string(it->second));
-  } else {
-    auto file = std::make_unique<std::ifstream>(key_path);
-    if (!file->is_open()) {
-      KEN_CORE_ERROR("Error opening file: {}", key_path.string());
-      ctx.in_progress.erase(key_path);
-      return "";
-    }
-
-    stream = std::move(file);
-  }
-
-  // Handle includes
-  std::stringstream buffer;
-  std::string line;
-  size_t line_no       = 0;
-  bool saw_pragma_once = false;
-
-  while (std::getline(*stream, line)) {
-    ++line_no;
-
-    // Strip accidental #version from included files (keeps root valid)
-    if (line_no == 1 && line.starts_with("#version") && this_id != 0) {
-      KEN_CORE_WARN("Ignoring #version in included file: {}", display_name_for(key_path, internal));
-      continue;
-    }
-
-    // Handle #pragma once
-    if (std::regex_match(line, kPragmaOnceRegex)) {
-      saw_pragma_once = true;
-      continue;  // don't emit
-    }
-
-    std::smatch include_match;
-    if (std::regex_match(line, include_match, kIncludeRegex)) {
-      const std::string include_file_name = include_match[1].str();
-      std::string included_source;
-
-      size_t child_id = 0;
-
-      if (const auto it = kInternalLibs.find(include_file_name); it != kInternalLibs.end()) {
-        const auto child_key = normalize_key(include_file_name, true);
-        child_id             = ctx.id(child_key, display_name_for(child_key, true));
-        included_source      = read_shader_src_internal(include_file_name, ctx, true);
-      } else {
-        // Resolve filename relative to current file first
-        std::filesystem::path candidate = key_path.parent_path() / include_file_name;
-        if (!std::filesystem::exists(candidate)) {
-          candidate = std::filesystem::path{kShaderPath} / include_file_name;
-        }
-        const auto child_key = normalize_key(candidate, false);
-        child_id             = ctx.id(child_key, display_name_for(child_key, false));
-        included_source      = read_shader_src_internal(candidate, ctx, false);
-      }
-
-      // #line injection for better debug info
-      buffer << "#line 1 " << child_id << "\n";
-      buffer << included_source << "\n";
-      buffer << "#line " << (line_no + 1) << " " << this_id << "\n";
-    } else {
-      buffer << line << "\n";
-    }
-  }
-
-  if (saw_pragma_once) {
-    ctx.once_included.insert(key_path);
-  }
-
-  ctx.in_progress.erase(key_path);
-  return buffer.str();
-}
-
-std::string OpenglShader::read_shader_src(const std::filesystem::path& file,
-                                          std::vector<std::string>* out_source_id_map) {
-  PreprocessContext ctx;
-  const auto root_key = normalize_key(file, false);
-  ctx.id(root_key, display_name_for(root_key, false));
-
-  auto src = read_shader_src_internal(file, ctx, false);
-
-  if (out_source_id_map) {
-    *out_source_id_map = ctx.id_to_name;
-  }
-
-  return src;
-}
 
 GLuint OpenglShader::create_shader(std::string_view src, GLenum type, std::string_view debug_name,
                                    std::vector<std::string>* source_id_map) {
@@ -356,135 +189,65 @@ void OpenglShader::create_program(std::string_view vertex_src, std::string_view 
   glDeleteShader(fragment_shader);
 }
 
-OpenglShader::OpenglShader(const std::filesystem::path& path, ShaderConfig config) {
-  KEN_PROFILE_FUNCTION();
-  auto shader_src_path = std::filesystem::path{kShaderPath} / path;
-
-  name_ = shader_src_path.stem().string();
-
-  GLuint vertex_shader          = 0;
-  GLuint fragment_shader        = 0;
-  GLuint geometry_shader        = 0;
-  GLuint tess_control_shader    = 0;
-  GLuint tess_evaluation_shader = 0;
-
-  std::vector<std::string> map;
-
-  // Vertex
-  shader_src_path.replace_extension(kVertexExt);
-  auto src      = read_shader_src(shader_src_path, &map);
-  vertex_shader = create_shader(src, GL_VERTEX_SHADER, shader_src_path.string(), &map);
-  if (vertex_shader == 0) {
-    throw std::runtime_error("Unable to create vertex shader");
-  }
-
-  // Fragment
-  shader_src_path.replace_extension(kFragmentExt);
-  src             = read_shader_src(shader_src_path, &map);
-  fragment_shader = create_shader(src, GL_FRAGMENT_SHADER, shader_src_path.string(), &map);
-  if (fragment_shader == 0) {
-    glDeleteShader(vertex_shader);
-    throw std::runtime_error("Unable to create fragment shader");
-  }
-
-  // Geometry
+OpenglShader::OpenglShader(const VirtualFileSystem& files, const std::filesystem::path& path, ShaderConfig config)
+    : renderer_id_(0), name_(util::path_to_utf8(path.stem())) {
+  std::vector<StageFile> stages = {{.type = GL_VERTEX_SHADER, .extension = ".vert"},
+                                   {.type = GL_FRAGMENT_SHADER, .extension = ".frag"}};
   if (config.stages.test(ShaderStage::Geometry)) {
-    shader_src_path.replace_extension(kGeometryExt);
-    src             = read_shader_src(shader_src_path, &map);
-    geometry_shader = create_shader(src, GL_GEOMETRY_SHADER, shader_src_path.string(), &map);
-    if (geometry_shader == 0) {
-      glDeleteShader(vertex_shader);
-      glDeleteShader(fragment_shader);
-      throw std::runtime_error("Unable to create geometry shader");
-    }
-  }
-
-  // Tessellation
-  if (config.stages.test(ShaderStage::TessControl)) {
-    shader_src_path.replace_extension(kTessControlExt);
-    src                 = read_shader_src(shader_src_path, &map);
-    tess_control_shader = create_shader(src, GL_TESS_CONTROL_SHADER, shader_src_path.string(), &map);
-    if (tess_control_shader == 0) {
-      glDeleteShader(vertex_shader);
-      glDeleteShader(fragment_shader);
-      glDeleteShader(geometry_shader);
-      throw std::runtime_error("Unable to create tessellation control shader");
-    }
-  }
-
-  if (config.stages.test(ShaderStage::TessEvaluation)) {
-    shader_src_path.replace_extension(kTessEvalExt);
-    src                    = read_shader_src(shader_src_path, &map);
-    tess_evaluation_shader = create_shader(src, GL_TESS_EVALUATION_SHADER, shader_src_path.string(), &map);
-    if (tess_evaluation_shader == 0) {
-      glDeleteShader(vertex_shader);
-      glDeleteShader(fragment_shader);
-      glDeleteShader(geometry_shader);
-      glDeleteShader(tess_control_shader);
-      throw std::runtime_error("Unable to create tessellation evaluation shader");
-    }
-  }
-
-  renderer_id_ = glCreateProgram();
-
-  glAttachShader(renderer_id_, vertex_shader);
-  glAttachShader(renderer_id_, fragment_shader);
-  if (config.stages.test(ShaderStage::Geometry)) {
-    glAttachShader(renderer_id_, geometry_shader);
+    stages.push_back({.type = GL_GEOMETRY_SHADER, .extension = ".geom"});
   }
   if (config.stages.test(ShaderStage::TessControl)) {
-    glAttachShader(renderer_id_, tess_control_shader);
+    stages.push_back({.type = GL_TESS_CONTROL_SHADER, .extension = ".tesc"});
   }
   if (config.stages.test(ShaderStage::TessEvaluation)) {
-    glAttachShader(renderer_id_, tess_evaluation_shader);
+    stages.push_back({.type = GL_TESS_EVALUATION_SHADER, .extension = ".tese"});
   }
-
-  link_shader();
-
-  glDetachShader(renderer_id_, vertex_shader);
-  glDetachShader(renderer_id_, fragment_shader);
-  if (config.stages.test(ShaderStage::Geometry)) {
-    glDetachShader(renderer_id_, geometry_shader);
-  }
-  if (config.stages.test(ShaderStage::TessControl)) {
-    glDetachShader(renderer_id_, tess_control_shader);
-  }
-  if (config.stages.test(ShaderStage::TessEvaluation)) {
-    glDetachShader(renderer_id_, tess_evaluation_shader);
-  }
-
-  glDeleteShader(vertex_shader);
-  glDeleteShader(fragment_shader);
-  if (config.stages.test(ShaderStage::Geometry)) {
-    glDeleteShader(geometry_shader);
-  }
-  if (config.stages.test(ShaderStage::TessControl)) {
-    glDeleteShader(tess_control_shader);
-  }
-  if (config.stages.test(ShaderStage::TessEvaluation)) {
-    glDeleteShader(tess_evaluation_shader);
-  }
+  load_program(files, path, stages);
 }
 
-OpenglShader::OpenglShader(const std::filesystem::path& path, ComputeTag) {
+OpenglShader::OpenglShader(const VirtualFileSystem& files, const std::filesystem::path& path, ComputeTag /*tag*/)
+    : renderer_id_(0), name_(util::path_to_utf8(path.stem())) {
+  constexpr StageFile kStage = {.type = GL_COMPUTE_SHADER, .extension = ".comp"};
+  load_program(files, path, {&kStage, 1});
+}
+
+void OpenglShader::load_program(const VirtualFileSystem& files, const std::filesystem::path& path,
+                                std::span<const StageFile> stages) {
   KEN_PROFILE_FUNCTION();
-  auto shader_src_path = std::filesystem::path{kShaderPath} / path;
-  name_                = shader_src_path.stem().string();
+  std::vector<GLuint> compiled;
+  const auto fail = [&compiled](const std::string& message) {
+    std::ranges::for_each(compiled, glDeleteShader);
+    throw std::runtime_error(message);
+  };
 
-  std::vector<std::string> map;
+  for (const auto& [type, extension] : stages) {
+    std::filesystem::path stage_path = std::filesystem::path(kShaderDirectory) / path;
+    stage_path.replace_extension(extension);
+    const std::string stage_name = util::path_to_utf8(stage_path);
 
-  shader_src_path.replace_extension(kComputeExt);
-  const auto src              = read_shader_src(shader_src_path, &map);
-  const GLuint compute_shader = create_shader(src, GL_COMPUTE_SHADER, shader_src_path.string(), &map);
-  if (compute_shader == 0) {
-    throw std::runtime_error("Unable to create compute shader");
+    const auto file = files.find(stage_path);
+    if (!file) {
+      KEN_CORE_ERROR("Shader file not found: {}", stage_name);
+      fail("Shader file not found: " + stage_name);
+    }
+
+    PreprocessedGlsl glsl = preprocess_glsl(files, *file);
+    const GLuint shader   = create_shader(glsl.source, type, stage_name, &glsl.file_names);
+    if (shader == 0) {
+      fail("Unable to compile shader " + stage_name);
+    }
+    compiled.push_back(shader);
   }
 
   renderer_id_ = glCreateProgram();
-  glAttachShader(renderer_id_, compute_shader);
+  for (const GLuint shader : compiled) {
+    glAttachShader(renderer_id_, shader);
+  }
   link_shader();
-  glDetachShader(renderer_id_, compute_shader);
-  glDeleteShader(compute_shader);
+  for (const GLuint shader : compiled) {
+    glDetachShader(renderer_id_, shader);
+    glDeleteShader(shader);
+  }
 }
 
 OpenglShader::OpenglShader(std::string_view name, std::string_view vertex_src, std::string_view fragment_src)
@@ -544,8 +307,5 @@ std::optional<std::uint32_t> OpenglShader::uniform_block_binding(std::string_vie
 }
 
 // </Uniforms>
-
-#include <shaders.hpp>
-const std::unordered_map<std::string_view, std::string_view> OpenglShader::kInternalLibs = GENERATED_SHADER_MAP;
 
 }  // namespace kEn

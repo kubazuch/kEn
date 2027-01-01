@@ -8,8 +8,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <span>
 #include <utility>  // IWYU pragma: keep
+#include <vector>
 
 #include <kEn/core/assert.hpp>
 #include <kEn/core/log.hpp>
@@ -17,6 +21,7 @@
 #include <kEn/renderer/buffer.hpp>
 #include <kEn/renderer/texture.hpp>
 #include <kEn/renderer/texture_format.hpp>
+#include <kEn/util/utf8_path.hpp>
 
 #include "opengl_profile.hpp"
 #include "opengl_state.hpp"
@@ -25,6 +30,14 @@
 namespace kEn {
 
 namespace {
+
+/** @brief Decodes an image; reads the file itself because stb_image cannot open every path on Windows. */
+stbi_uc* load_image(const std::filesystem::path& path, int& width, int& height, int& channels, int desired_channels) {
+  std::ifstream file(path, std::ios::binary);
+  const std::vector<char> content{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+  return stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(content.data()), static_cast<int>(content.size()),
+                               &width, &height, &channels, desired_channels);
+}
 
 [[nodiscard]] GLint opengl_min_filter(SamplerDesc::Filter filter, SamplerDesc::MipFilter mip_filter) noexcept {
   const bool nearest = filter == SamplerDesc::Filter::Nearest;
@@ -138,10 +151,10 @@ OpenglTexture2D::OpenglTexture2D(const std::filesystem::path& path, SamplerDesc 
   const int desired_channels = static_cast<int>(texture_format::color_channel_count(format));
 
   stbi_set_flip_vertically_on_load(1);
-  stbi_uc* data = stbi_load(path.string().c_str(), &width, &height, &channels, desired_channels);
+  stbi_uc* data = load_image(path, width, height, channels, desired_channels);
 
   if (data == nullptr) {
-    KEN_CORE_CRITICAL("stb_image load error: {0}", stbi_failure_reason());
+    KEN_CORE_CRITICAL("stb_image load error ('{0}'): {1}", util::path_to_utf8(path), stbi_failure_reason());
     return;
   }
 
@@ -163,8 +176,8 @@ OpenglTexture2D::OpenglTexture2D(const std::filesystem::path& path, SamplerDesc 
 
   stbi_image_free(data);
 
-  KEN_CORE_INFO("Loaded texture '{}' ({}x{}, source channels: {}, requested channels: {})", path.string(), width,
-                height, channels, desired_channels);
+  KEN_CORE_INFO("Loaded texture '{}' ({}x{}, source channels: {}, requested channels: {})", util::path_to_utf8(path),
+                width, height, channels, desired_channels);
 }
 
 OpenglTexture2D::~OpenglTexture2D() { glDeleteTextures(1, &renderer_id_); }
@@ -299,10 +312,11 @@ OpenglTextureCube::OpenglTextureCube(const std::array<std::filesystem::path, 6>&
     int width     = 0;
     int height    = 0;
     int channels  = 0;
-    stbi_uc* data = stbi_load(faces[face].string().c_str(), &width, &height, &channels, desired_channels);
+    stbi_uc* data = load_image(faces[face], width, height, channels, desired_channels);
 
     if (data == nullptr) {
-      KEN_CORE_CRITICAL("stb_image cube load error ('{0}'): {1}", faces[face].string(), stbi_failure_reason());
+      KEN_CORE_CRITICAL("stb_image cube load error ('{0}'): {1}", util::path_to_utf8(faces[face]),
+                        stbi_failure_reason());
       continue;
     }
 

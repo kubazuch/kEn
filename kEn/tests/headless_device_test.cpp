@@ -20,6 +20,7 @@ class HeadlessDevice : public ::testing::Test {
   void SetUp() override {
     device_ = kEn::Device::create_headless(kEn::Device::Api::OpenGL);
     if (device_ != nullptr) {
+      device_->files().mount(KEN_TEST_ASSETS);
       return;
     }
     if (KEN_REQUIRE_GL != 0) {

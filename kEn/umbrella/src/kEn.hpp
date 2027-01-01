@@ -17,6 +17,7 @@
 #include <kEn/renderer/renderer.hpp>
 #include <kEn/renderer/scene_renderer.hpp>
 #include <kEn/renderer/shader.hpp>
+#include <kEn/renderer/shader_library.hpp>
 #include <kEn/renderer/vertex_input.hpp>
 
 // Scene

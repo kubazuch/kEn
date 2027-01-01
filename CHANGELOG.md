@@ -5,8 +5,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 
 ## [Unreleased]
 
+### Added
+
+- `Device::files()`, a `VirtualFileSystem` that shaders, textures and models are loaded from. It layers the directories
+  that the application mounts, `assets/` next to the executable, and the files built into the engine.
+- An application replaces a shader file of the engine by having its own, e.g. `assets/shaders/light.glsl`. If that file
+  includes `light.glsl` itself, it gets the engine's, so it can add to it instead of copying it.
+- `Device::shaders()`, a `ShaderLibrary` that compiles each shader once and shares it.
+- `executable_directory()`, `util::path_to_utf8()` and `util::path_from_utf8()`.
+
+### Changed
+
+- Assets are found next to the executable, whatever the working directory is. If both have a file, the one next to the
+  executable is used.
+- A missing shader file throws `std::runtime_error` in every build type.
+- A relative shader path cannot leave the assets with `..`. Mount the other directory or use an absolute path.
+
+### Deprecated
+
+- Loading assets from `assets/` in the working directory. It still works when the file is nowhere else, with a warning.
+  Put the assets next to the executable, as `ken_add_app()` does, or call `device.files().mount(directory)`.
+- `Shader::kShaderPath`: use `Device::files()` with `Shader::kShaderDirectory`.
+
 ### Fixed
 
+- Line numbers in GLSL errors were off after `#pragma once` and in the shader files of the engine.
+- Textures and models can be loaded from directories with any characters in their name on Windows.
 - With `FrameMode::OnDemand` the counters of the debug overlay froze while the application slept. It now draws one frame
   per second when `ApplicationSpec::enable_debug` is set, and `Application::fps()` and `tps()` include the time asleep.
 - With `FrameMode::OnDemand` the application fell asleep before ImGui had finished: delayed tooltips did not appear, the

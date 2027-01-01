@@ -52,12 +52,12 @@ class Model {
   /**
    * @brief Load and process an asset file synchronously.
    *
-   * Resolves @p path relative to @ref kModelPath, imports the scene through
+   * Resolves @p path relative to @ref kModelPath in Device::files(), imports the scene through
    * Assimp, generates MikkTSpace tangents for any mesh that lacks embedded
    * tangents, and uploads all geometry to immutable GPU buffers.
    *
    * @param device    Device that creates the buffers and textures; must outlive the model.
-   * @param path      Path relative to @c assets/models/.
+   * @param path      Path relative to @c models/ in Device::files().
    * @param sampler   Sampler description forwarded to each texture load.
    * @param flip_uvs  Pass @c true for assets whose UVs are vertically flipped
    *                  (e.g. OBJ files exported from certain tools).
@@ -107,7 +107,7 @@ class Model {
    * constructed and inserted before being returned.  A failed construction
    * does not pollute the cache.
    *
-   * @param path      Path relative to @c assets/models/.
+   * @param path      Path relative to @c models/ in Device::files().
    * @param sampler   Sampler description forwarded on a cache miss.
    * @param flip_uvs  UV-flip flag forwarded on a cache miss.
    * @return Shared ownership of the loaded model.
@@ -116,7 +116,7 @@ class Model {
   static std::shared_ptr<Model> load(const std::filesystem::path& path, const SamplerDesc& sampler = {},
                                      bool flip_uvs = false);
 
-  /** @brief Root directory for all model assets. */
+  /** @brief Directory of the models; found through Device::files(), not from the working directory. */
   static constexpr std::string_view kModelPath = "assets/models";
 
  private:
