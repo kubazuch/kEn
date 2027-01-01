@@ -4,7 +4,11 @@
 
 #include <filesystem>
 #include <functional>
-#include <regex>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 #include <mEn.hpp>
 #include <mEn/features/type_ptr.hpp>
@@ -12,6 +16,7 @@
 #include <kEn/core/core.hpp>
 #include <kEn/renderer/shader.hpp>
 #include <kEn/util/string_hash.hpp>
+#include <kEn/util/virtual_file_system.hpp>
 
 namespace kEn {
 
@@ -82,7 +87,7 @@ inline void set_uniform_array(GLuint program, GLint location, std::span<const T>
  * Supports:
  * - Vertex/fragment programs created from in-memory sources
  * - File-based loading with optional geometry/tessellation stages
- * - Basic preprocessing for `#include "..."` and `#pragma once`
+ * - Preprocessing, see preprocess_glsl()
  * - Uniform location caching and uniform-block binding helpers
  *
  * @note This class is not thread-safe: it mutates internal caches in const methods.
@@ -101,41 +106,25 @@ class OpenglShader final : public Shader {
   OpenglShader(std::string_view name, std::string_view vertex_src, std::string_view fragment_src);
 
   /**
-   * @brief Construct and compile/link by loading sources from disk.
+   * @brief Construct and compile/link by loading sources from files.
    *
-   * The loader typically resolves:
-   * - \<stem\>.vert
-   * - \<stem\>.frag
-   * and optionally:
-   * - \<stem\>.geom            if config.stages.test(ShaderStage::Geometry)
-   * - \<stem\>.tesc/.tese      if config.stages.test(ShaderStage::TessControl)
+   * Loads @p path with the extensions @c .vert and @c .frag, and @c .geom, @c .tesc and @c .tese for the stages set in
+   * @p config. The files are preprocessed, see preprocess_glsl().
    *
-   * Additionally supports basic preprocessing:
-   * - `#include "file"` resolved relative to the current file, then Shader::kShaderPath
-   * - internal includes resolved from an engine-generated library map
-   * - `#pragma once` to avoid duplicate inclusion
-   * - automatic `#line` insertion to improve compiler error locations
-   *
-   * @param path   Path appended to Shader::kShaderPath to locate the shader set.
+   * @param files  Where the sources and their includes are looked up.
+   * @param path   Path without extension, relative to Shader::kShaderDirectory.
    * @param config Optional stages/features to enable.
    *
-   * @throws std::runtime_error On unrecoverable IO or stage creation failures.
+   * @throws std::runtime_error if a file does not exist or a stage does not compile.
    * @warning Compilation/link errors may trigger engine assertions.
    */
-  OpenglShader(const std::filesystem::path& path, ShaderConfig config);
+  OpenglShader(const VirtualFileSystem& files, const std::filesystem::path& path, ShaderConfig config);
 
   /** @brief Tag type selecting the compute-program constructor overload. */
   struct ComputeTag {};
 
-  /**
-   * @brief Construct and link a compute-only program by loading @c \<stem\>.comp from disk.
-   *
-   * Supports the same `#include`/`#pragma once` preprocessing as the graphics-stage loader.
-   *
-   * @param path Path appended to Shader::kShaderPath to locate the @c .comp source.
-   * @throws std::runtime_error On unrecoverable IO or stage creation failures.
-   */
-  OpenglShader(const std::filesystem::path& path, ComputeTag);
+  /** @brief Construct and link a compute-only program from the file @p path with the extension @c .comp. */
+  OpenglShader(const VirtualFileSystem& files, const std::filesystem::path& path, ComputeTag tag);
 
   ~OpenglShader() override;
 
@@ -174,31 +163,14 @@ class OpenglShader final : public Shader {
   DELETE_COPY_MOVE(OpenglShader);
 
  private:
-  struct PreprocessContext;
+  struct StageFile {
+    GLenum type;
+    std::string_view extension;
+  };
 
-  /**
-   * @brief Read and preprocess a shader source file, recursively resolving includes.
-   *
-   * @param filePath  File to read (or key into internal library when @p internal is true).
-   * @param ctx       Preprocessing context for include tracking, ids, and #pragma once.
-   * @param internal  If true, read from the internal library map instead of disk.
-   *
-   * @return Fully expanded shader source for @p filePath.
-   *
-   * @note Prevents circular include recursion.
-   * @note Strips accidental `#version` directives from non-root includes.
-   */
-  std::string read_shader_src_internal(const std::filesystem::path& filePath, PreprocessContext& ctx,
-                                       bool internal = false);
-
-  /**
-   * @brief Read and preprocess a shader source file (root entry point).
-   *
-   * @param file               Root file to read from disk.
-   * @param out_source_id_map  Optional map of source-id -> display name for log annotation.
-   * @return Preprocessed GLSL source string.
-   */
-  std::string read_shader_src(const std::filesystem::path& file, std::vector<std::string>* out_source_id_map = nullptr);
+  /** @brief Compiles the files of all @p stages and links them. */
+  void load_program(const VirtualFileSystem& files, const std::filesystem::path& path,
+                    std::span<const StageFile> stages);
 
   /**
    * @brief Compile a single GLSL stage.
@@ -240,16 +212,6 @@ class OpenglShader final : public Shader {
   GLint uniform_location(std::string_view name) const;
 
  private:
-  static constexpr std::string_view kVertexExt      = ".vert";
-  static constexpr std::string_view kFragmentExt    = ".frag";
-  static constexpr std::string_view kGeometryExt    = ".geom";
-  static constexpr std::string_view kTessControlExt = ".tesc";
-  static constexpr std::string_view kTessEvalExt    = ".tese";
-  static constexpr std::string_view kComputeExt     = ".comp";
-  static const std::regex kIncludeRegex;
-  static const std::regex kPragmaOnceRegex;
-  static const std::unordered_map<std::string_view, std::string_view> kInternalLibs;
-
   std::uint32_t renderer_id_;
   mutable std::unordered_map<std::string, GLint, StringHash, std::equal_to<>> uniform_locations_;
   mutable std::unordered_map<GLuint, GLuint> uniform_block_bindings_;

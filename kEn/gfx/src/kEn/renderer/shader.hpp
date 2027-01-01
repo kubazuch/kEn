@@ -171,11 +171,11 @@ class Shader {
    */
   virtual std::string_view name() const = 0;
 
-  /**
-   * @brief Base directory for file-based shader loading.
-   *
-   * Backends may interpret file-based Device::create_shader() paths relative to this directory.
-   */
+  /** @brief Directory of the shaders inside Device::files(); the paths given to Device::create_shader() start there. */
+  static constexpr std::string_view kShaderDirectory = "shaders";
+
+  /** @brief Directory of the shaders relative to the working directory. */
+  KEN_DEPRECATED("use Device::files() with kShaderDirectory")
   static constexpr std::string_view kShaderPath = "assets/shaders";
 };
 

@@ -114,9 +114,10 @@ if(BUILD_TESTS)
   file(GLOB tests_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
   add_executable(kEn_tests ${tests_sources})
   target_link_libraries(kEn_tests PRIVATE GTest::gtest_main kEn)
-  target_compile_definitions(kEn_tests PRIVATE KEN_REQUIRE_GL=$<BOOL:${KEN_REQUIRE_GL_TESTS}>)
-  # Shaders are loaded from tests/assets
-  gtest_discover_tests(kEn_tests TEST_PREFIX "kEn." WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+  target_compile_definitions(kEn_tests PRIVATE
+    KEN_REQUIRE_GL=$<BOOL:${KEN_REQUIRE_GL_TESTS}>
+    KEN_TEST_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/tests/assets")
+  gtest_discover_tests(kEn_tests TEST_PREFIX "kEn.")
 
   # An application with its own main(): neither entry_point.hpp nor create_application()
   add_executable(kEn_own_main_test tests_own_main/main.cpp)

@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include <kEn/renderer/device.hpp>
+#include <kEn/renderer/shader_library.hpp>
 
 #include "opengl_headless_window.hpp"
 #include "opengl_render_context.hpp"
@@ -23,6 +24,7 @@ class OpenglDevice final : public Device {
 
   void swap_buffers() override;
   RenderContext& context() override { return render_context_; }
+  ShaderLibrary& shaders() override { return shaders_; }
 
   std::shared_ptr<Buffer> create_buffer(const BufferDesc& desc, const void* data) override;
   std::shared_ptr<MutableBuffer> create_mutable_buffer(const BufferDesc& desc, const void* data) override;
@@ -51,6 +53,7 @@ class OpenglDevice final : public Device {
   OpenglSwapChain swap_chain_;
   OpenglRenderContext render_context_;
   std::unordered_map<std::filesystem::path, std::shared_ptr<Texture>> loaded_textures_;
+  ShaderLibrary shaders_{*this};
 };
 
 }  // namespace kEn

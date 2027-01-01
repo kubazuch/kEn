@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string_view>
 
 #include <kEn/renderer/buffer.hpp>
@@ -13,6 +14,7 @@
 #include <kEn/renderer/shader.hpp>
 #include <kEn/renderer/texture.hpp>
 #include <kEn/renderer/vertex_input.hpp>
+#include <kEn/util/virtual_file_system.hpp>
 
 /** @file
  *  @ingroup ken
@@ -21,6 +23,8 @@
 struct GLFWwindow;
 
 namespace kEn {
+
+class ShaderLibrary;
 
 /**
  * @brief Abstract GPU device: resource factory and render context provider.
@@ -58,6 +62,18 @@ class Device {
   [[nodiscard]] static std::unique_ptr<Device> create_headless(Api api, bool enable_debug = false);
 
   virtual ~Device() = default;
+
+  /**
+   * @brief The files that shaders, textures and models are loaded from.
+   *
+   * From top to bottom: what the application mounts, the directory @c assets next to the executable, and the files
+   * built into the engine. An application therefore replaces an engine file, e.g. "shaders/light.glsl", by having its
+   * own. If that file includes its own name, it gets the one it replaces, so it can add to it instead of copying it.
+   */
+  [[nodiscard]] VirtualFileSystem& files() { return files_; }
+
+  /** @brief Shaders shared between their users; released with the device. */
+  [[nodiscard]] virtual ShaderLibrary& shaders() = 0;
 
   /** @brief Return the graphics API this device was created for. */
   [[nodiscard]] virtual Api api() const noexcept = 0;
@@ -114,9 +130,10 @@ class Device {
                                                               std::string_view fragment_src) = 0;
 
   /**
-   * @brief Load, preprocess, and link a shader set from disk.
-   * @param path    Stem path appended to @c Shader::kShaderPath to locate the files.
+   * @brief Load, preprocess, and link a shader set from @ref files().
+   * @param path    Path without extension, relative to @c Shader::kShaderDirectory.
    * @param config  Optional extra stages (geometry, tessellation) to enable.
+   * @throws std::runtime_error if a file does not exist or a stage does not compile.
    */
   [[nodiscard]] virtual std::shared_ptr<Shader> create_shader(const std::filesystem::path& path,
                                                               ShaderConfig config) = 0;
@@ -127,8 +144,9 @@ class Device {
   }
 
   /**
-   * @brief Load and link a compute-only shader program from disk.
-   * @param path  Stem path appended to @c Shader::kShaderPath; the @c .comp file is loaded.
+   * @brief Load and link a compute-only shader program from @ref files().
+   * @param path  Path without extension, relative to @c Shader::kShaderDirectory; the @c .comp file is loaded.
+   * @throws std::runtime_error if the file does not exist or does not compile.
    *
    * The resulting @ref Shader is a compute program: bind it with
    * @ref RenderContext::set_shader and launch it with @ref RenderContext::dispatch_compute.
@@ -148,7 +166,7 @@ class Device {
 
   /**
    * @brief Load a texture from an image file, returning a cached shared instance.
-   * @param path       File path to load.
+   * @param path       Path in @ref files() or on the disk, see VirtualFileSystem::disk_path().
    * @param sampler    Sampling parameters.
    * @param format     Desired pixel format (default @c TextureFormat::RGBA8).
    * @param mip_levels Number of mip levels to generate; pass @c kFullMipChain for a full chain.
@@ -168,7 +186,8 @@ class Device {
 
   /**
    * @brief Load a cube-map texture from six face images.
-   * @param faces      Face image paths in the order +X, -X, +Y, -Y, +Z, -Z. All faces must share one square size.
+   * @param faces      Face images in the order +X, -X, +Y, -Y, +Z, -Z, given as for @ref create_texture(). All faces
+   *                   must share one square size.
    * @param sampler    Sampling parameters.
    * @param format     Desired pixel format (default @c TextureFormat::RGBA8).
    * @param mip_levels Number of mip levels to generate; pass @c kFullMipChain for a full chain.
@@ -219,6 +238,13 @@ class Device {
 
   /** @brief Convenience overload using default @ref RasterStateDesc. */
   [[nodiscard]] std::shared_ptr<RasterState> create_raster_state() { return create_raster_state({}); }
+
+ protected:
+  /** @param engine_files  Files that the backend loads by path; they must outlive the device. */
+  explicit Device(std::span<const EmbeddedFile> engine_files);
+
+ private:
+  VirtualFileSystem files_;
 };
 
 }  // namespace kEn

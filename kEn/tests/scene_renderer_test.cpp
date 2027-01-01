@@ -54,6 +54,7 @@ class SceneRendererTest : public ::testing::Test {
       GTEST_SKIP() << "no OpenGL 4.5 context";
     }
 
+    device_->files().mount(KEN_TEST_ASSETS);
     shader_ = device_->create_shader("scene_probe", kVertexSource, kFragmentSource);
 
     static constexpr std::array<TestVertex, 3> kTriangle = {

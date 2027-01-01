@@ -34,6 +34,7 @@
 #include <kEn/renderer/texture.hpp>
 #include <kEn/renderer/texture_format.hpp>
 #include <kEn/scene/assets/mesh.hpp>
+#include <kEn/util/utf8_path.hpp>
 
 #include <assimp/Importer.hpp>
 
@@ -57,8 +58,8 @@ void load_material_textures(kEn::Device& device, const aiMaterial* mat, kEn::Mat
     for (unsigned int i = 0; i < mat->GetTextureCount(ai_type); ++i) {
       aiString str;
       mat->GetTexture(ai_type, i, &str);
-      const std::shared_ptr<kEn::Texture> texture =
-          device.create_texture(absolute(directory / str.C_Str()), sampler, kEn::TextureFormat::RGBA8, mip_levels);
+      const std::shared_ptr<kEn::Texture> texture = device.create_texture(
+          absolute(directory / kEn::util::path_from_utf8(str.C_Str())), sampler, kEn::TextureFormat::RGBA8, mip_levels);
       material.set_texture(type, texture, i);
     }
   }
@@ -258,7 +259,7 @@ kEn::Mesh process_mesh(kEn::Device& device, const aiMesh* mesh, const aiScene* s
 namespace kEn {
 
 Model::Model(Device& device, const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
-  load_model(device, kModelPath / path, sampler, flip_uvs);
+  load_model(device, device.files().disk_path(kModelPath / path), sampler, flip_uvs);
 }
 
 Model::Model(const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs)
@@ -301,7 +302,7 @@ void Model::render(Shader& shader, const Transform& transform) const {
 void Model::load_model(Device& device, const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs) {
   Assimp::Importer importer;
   const unsigned int flags = aiProcess_Triangulate | aiProcess_GenSmoothNormals | (flip_uvs ? aiProcess_FlipUVs : 0U);
-  const aiScene* scene     = importer.ReadFile(path.string(), flags);
+  const aiScene* scene     = importer.ReadFile(util::path_to_utf8(path), flags);
 
   if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode) {
     KEN_CORE_ERROR("ASSIMP: {}", importer.GetErrorString());
