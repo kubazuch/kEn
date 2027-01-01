@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-01
+
 ### Added
 
 - `Device::files()`, a `VirtualFileSystem` that shaders, textures and models are loaded from. It layers the directories
@@ -139,7 +141,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 - Crash on exit, and Ctrl+W not closing the window.
 - Compilation on Linux.
 
-[Unreleased]: https://github.com/kubazuch/kEn/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/kubazuch/kEn/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/kubazuch/kEn/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/kubazuch/kEn/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/kubazuch/kEn/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kubazuch/kEn/compare/v0.11.0...v0.12.0
