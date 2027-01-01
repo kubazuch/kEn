@@ -11,6 +11,7 @@
 #include <cmath>
 #include <optional>
 
+#include <kEn/core/executable.hpp>
 #include <kEn/core/layer.hpp>
 #include <kEn/core/timestep.hpp>
 #include <kEn/core/window.hpp>
@@ -19,6 +20,7 @@
 #include <kEn/event/mouse_events.hpp>
 #include <kEn/imgui/imgui_backend.hpp>
 #include <kEn/renderer/device.hpp>
+#include <kEn/util/utf8_path.hpp>
 
 namespace kEn {
 
@@ -68,6 +70,9 @@ void ImguiLayer::on_attach() {
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;        // Enable Docking
   io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;  // Don't change cursor automatically
   // io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;      // Enable Multi-Viewport / Platform Windows
+
+  ini_file_      = util::path_to_utf8(executable_directory() / "imgui.ini");
+  io.IniFilename = ini_file_.c_str();
 
   // Setup Dear ImGui style
   ImGui::StyleColorsDark();

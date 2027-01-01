@@ -12,12 +12,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 - An application replaces a shader file of the engine by having its own, e.g. `assets/shaders/light.glsl`. If that file
   includes `light.glsl` itself, it gets the engine's, so it can add to it instead of copying it.
 - `Device::shaders()`, a `ShaderLibrary` that compiles each shader once and shares it.
+- `DebugDraw` draws lines, polylines, axes, traces of moving points and an endless grid. Lines are collected during the
+  frame and drawn together.
 - `executable_directory()`, `util::path_to_utf8()` and `util::path_from_utf8()`.
 
 ### Changed
 
 - Assets are found next to the executable, whatever the working directory is. If both have a file, the one next to the
   executable is used.
+- `imgui.ini` is read from and written to the directory of the executable instead of the working directory. Move the
+  file to keep a layout, or set `ImGui::GetIO().IniFilename` in a layer to keep it elsewhere.
 - A missing shader file throws `std::runtime_error` in every build type.
 - A relative shader path cannot leave the assets with `..`. Mount the other directory or use an absolute path.
 

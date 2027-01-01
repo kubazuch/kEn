@@ -22,6 +22,7 @@
 #include <kEn/event/event.hpp>
 #include <kEn/event/key_events.hpp>
 #include <kEn/event/mouse_events.hpp>
+#include <kEn/renderer/debug_draw.hpp>
 #include <kEn/renderer/device.hpp>
 #include <kEn/renderer/framebuffer.hpp>
 #include <kEn/renderer/material.hpp>
@@ -41,7 +42,7 @@ namespace {
 
 class DemoLayer : public kEn::Layer {
  public:
-  DemoLayer() : Layer("Demo"), device_(kEn::device()), renderer_(device_.context()) {
+  DemoLayer() : Layer("Demo"), device_(kEn::device()), renderer_(device_.context()), debug_draw_(device_) {
     dispatcher_.subscribe(this, &DemoLayer::on_key_pressed);
     dispatcher_.subscribe(this, &DemoLayer::on_mouse_scroll);
     dispatcher_.subscribe(this, &DemoLayer::on_window_resize);
@@ -140,6 +141,7 @@ class DemoLayer : public kEn::Layer {
     if (animate_light_) {
       light_angle_ += static_cast<float>(delta.seconds());
       point_light_obj_.transform().set_local_pos({2.2F * mEn::cos(light_angle_), 2.F, 2.2F * mEn::sin(light_angle_)});
+      light_trace_.add(point_light_obj_.transform().world_pos());
       kEn::Application::instance().request_redraw();
     }
   }
@@ -185,6 +187,16 @@ class DemoLayer : public kEn::Layer {
 
     floor_obj_.submit(renderer_, *phong_shader_, alpha);
     model_obj_.submit(renderer_, *phong_shader_, alpha);
+
+    if (show_debug_) {
+      device_.context().set_raster_state(*raster_back_cull_);
+      debug_draw_.axes(point_light_obj_.transform().local_to_world_matrix(), 0.3F);
+      debug_draw_.axes(dir_light_obj_.transform().local_to_world_matrix(), 0.3F);
+      debug_draw_.line(light_pos, model_obj_.transform().world_pos(), {1.F, 1.F, 0.5F, 1.F});
+      debug_draw_.trace(light_trace_, {1.F, 0.85F, 0.5F, 1.F});
+      debug_draw_.grid();
+      debug_draw_.flush(renderer_);
+    }
 
     renderer_.end_scene();
 
@@ -240,6 +252,7 @@ class DemoLayer : public kEn::Layer {
 
       ImGui::SeparatorText("Rendering");
       ImGui::Checkbox("Wireframe (F1)", &wireframe_);
+      ImGui::Checkbox("Grid and light helpers", &show_debug_);
       ImGui::Checkbox("Normal Map", &use_normal_map_);
       ImGui::Checkbox("Specular Map", &use_specular_map_);
       if (ImGui::ColorEdit3("Ambient", mEn::value_ptr(ambient_color_))) {
@@ -322,6 +335,8 @@ class DemoLayer : public kEn::Layer {
   kEn::EventDispatcher dispatcher_;
   kEn::Device& device_;
   kEn::SceneRenderer renderer_;
+  kEn::DebugDraw debug_draw_;
+  kEn::Trace light_trace_{120};
 
   // Parent declared before child so it outlives it (members destroyed in reverse declaration order)
   kEn::GameObject camera_obj_;
@@ -354,6 +369,7 @@ class DemoLayer : public kEn::Layer {
   bool viewport_focused_   = false;
   bool viewport_hovered_   = false;
   bool wireframe_          = false;
+  bool show_debug_         = true;
   bool animate_light_      = false;
   float light_angle_       = 0.F;
   uint64_t frame_count_    = 0;
