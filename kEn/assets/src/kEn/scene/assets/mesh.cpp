@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <kEn/core/application.hpp>
+#include <kEn/core/assert.hpp>
 #include <kEn/core/transform.hpp>
 #include <kEn/renderer/buffer.hpp>
 #include <kEn/renderer/device.hpp>
@@ -19,12 +20,13 @@
 namespace kEn {
 
 Mesh::Mesh(std::string_view mesh_name, const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices,
-           kEn::Material mesh_material)
+           std::shared_ptr<kEn::Material> mesh_material)
     : Mesh(kEn::device(), mesh_name, vertices, indices, std::move(mesh_material)) {}
 
 Mesh::Mesh(Device& device, std::string_view mesh_name, const std::vector<Vertex>& vertices,
-           const std::vector<uint32_t>& indices, kEn::Material mesh_material)
+           const std::vector<uint32_t>& indices, std::shared_ptr<kEn::Material> mesh_material)
     : name(mesh_name), material(std::move(mesh_material)), vao_(device.create_vertex_input()) {
+  KEN_CORE_ASSERT(material != nullptr, "A mesh needs a material");
   const std::shared_ptr<Buffer> vbo = device.create_buffer(
       {.size = vertices.size() * sizeof(Vertex), .usage = BufferUsage::Immutable, .bind_flags = BufferBind::Vertex},
       vertices.data());
@@ -37,7 +39,7 @@ Mesh::Mesh(Device& device, std::string_view mesh_name, const std::vector<Vertex>
 }
 
 void Mesh::submit(SceneRenderer& renderer, Shader& shader, const Transform& transform) const {
-  material.apply(shader, renderer.context());
+  material->apply(shader, renderer.context());
   renderer.submit(shader, *vao_, transform);
 }
 

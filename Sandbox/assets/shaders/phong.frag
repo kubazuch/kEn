@@ -1,19 +1,18 @@
-#version 330 core
+#version 450 core
 
+#include "camera"
 #include "light"
+#include "material"
 
 in vec3 v_FragPos;
 in mat3 v_TBN;
 in vec2 v_TexCoord;
 in vec4 v_FragPosLightSpace;
 
-uniform vec3 u_CameraPos;
-uniform vec3 u_Ambient;
-
-uniform material u_Material;
-uniform sampler2D u_Material_diffuse[MAX_TEXTURES];
-uniform sampler2D u_Material_normal[MAX_TEXTURES];
-uniform sampler2D u_Material_specular[MAX_TEXTURES];
+layout(std140) uniform Material { material u_Material; };
+layout(binding = 0) uniform sampler2D u_DiffuseMap;
+layout(binding = 1) uniform sampler2D u_NormalMap;
+layout(binding = 2) uniform sampler2D u_SpecularMap;
 
 uniform sampler2D u_ShadowMap;
 uniform float u_ShadowBias;
@@ -39,8 +38,8 @@ float shadow_factor(vec4 frag_pos_light_space) {
 void main() {
   // Normal
   vec3 norm;
-  if (u_UseNormalMap && u_Material.normal_count > 0) {
-    vec3 n = texture(u_Material_normal[0], v_TexCoord).rgb * 2.0 - 1.0;
+  if (u_UseNormalMap && u_Material.has_normal_map) {
+    vec3 n = texture(u_NormalMap, v_TexCoord).rgb * 2.0 - 1.0;
     norm   = normalize(v_TBN * n);
   } else {
     norm = normalize(v_TBN[2]);
@@ -50,11 +49,11 @@ void main() {
 
   // Diffuse color
   vec3 diff_tex =
-      u_Material.diffuse_count > 0 ? texture(u_Material_diffuse[0], v_TexCoord).rgb : u_Material.surface_color;
+      u_Material.has_diffuse_map ? texture(u_DiffuseMap, v_TexCoord).rgb : u_Material.surface_color;
 
   // Specular factor from specular map
   float spec_factor =
-      (u_UseSpecularMap && u_Material.specular_count > 0) ? texture(u_Material_specular[0], v_TexCoord).r : 1.0;
+      (u_UseSpecularMap && u_Material.has_specular_map) ? texture(u_SpecularMap, v_TexCoord).r : 1.0;
 
   // Scale material ks by specular map
   material mat = u_Material;

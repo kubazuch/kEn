@@ -11,9 +11,9 @@
 
 namespace kEn::ui {
 
-void Mesh(kEn::Mesh& mesh) {
+void Mesh(const kEn::Mesh& mesh) {
   if (ImGui::CollapsingHeader(mesh.name.c_str())) {
-    ui::Material(mesh.material);
+    ui::Material(*mesh.material);
   }
 }
 

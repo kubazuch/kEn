@@ -23,7 +23,7 @@ namespace ui {
  *
  * @param mesh Mesh to inspect; its material properties are editable.
  */
-void Mesh(kEn::Mesh& mesh);
+void Mesh(const kEn::Mesh& mesh);
 
 /**
  * @brief Render a tree-node ImGui widget listing all meshes in @p model.

@@ -3,6 +3,7 @@
 #include <glad/gl.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -71,6 +72,44 @@ std::string annotate_glsl_log(std::string_view raw, const std::vector<std::strin
     }
   }
   return out.str();
+}
+
+}  // namespace
+
+namespace {
+
+UniformType uniform_type_of(GLint type) {
+  switch (static_cast<GLenum>(type)) {
+    case GL_BOOL:
+      return UniformType::Bool;
+    case GL_INT:
+      return UniformType::Int;
+    case GL_UNSIGNED_INT:
+      return UniformType::UInt;
+    case GL_FLOAT:
+      return UniformType::Float;
+    case GL_FLOAT_VEC2:
+      return UniformType::Vec2;
+    case GL_FLOAT_VEC3:
+      return UniformType::Vec3;
+    case GL_FLOAT_VEC4:
+      return UniformType::Vec4;
+    case GL_FLOAT_MAT3:
+      return UniformType::Mat3;
+    case GL_FLOAT_MAT4:
+      return UniformType::Mat4;
+    default:
+      return UniformType::Other;
+  }
+}
+
+template <std::size_t N>
+std::array<GLint, N> resource_properties(GLuint program, GLenum interface, GLuint index,
+                                         const std::array<GLenum, N>& properties) {
+  std::array<GLint, N> values{};
+  glGetProgramResourceiv(program, interface, index, static_cast<GLsizei>(N), properties.data(), static_cast<GLsizei>(N),
+                         nullptr, values.data());
+  return values;
 }
 
 }  // namespace
@@ -259,21 +298,65 @@ OpenglShader::~OpenglShader() { glDeleteProgram(renderer_id_); }
 
 // <Uniforms>
 GLint OpenglShader::uniform_location(std::string_view name) const {
+  auto& [location, was_logged] = cached_location(name);
+  if (location == -1 && !was_logged) {
+    KEN_CORE_WARN("Unable to find uniform '{0}' in shader '{1}'", name, name_);
+    was_logged = true;
+  }
+  return location;
+}
+
+OpenglShader::CachedLocation& OpenglShader::cached_location(std::string_view name) const {
   const auto it = uniform_locations_.find(name);
   if (it != uniform_locations_.end()) {
     return it->second;
   }
 
-  const std::string key(name);
-  const GLint location    = glGetUniformLocation(renderer_id_, key.c_str());
-  uniform_locations_[key] = location;
+  std::string key(name);
+  const GLint location = glGetUniformLocation(renderer_id_, key.c_str());
+  return uniform_locations_.emplace(std::move(key), CachedLocation{.location = location}).first->second;
+}
+
+std::optional<std::uint32_t> OpenglShader::texture_slot(std::string_view sampler) const {
+  const GLint location = cached_location(sampler).location;
   if (location == -1) {
-    KEN_CORE_WARN("Unable to find uniform '{0}' in shader '{1}'", name, name_);
-    return -1;
+    return std::nullopt;
+  }
+  GLint slot = 0;
+  glGetUniformiv(renderer_id_, location, &slot);
+  return static_cast<std::uint32_t>(slot);
+}
+
+std::optional<UniformBlockLayout> OpenglShader::uniform_block(std::string_view block_name) const {
+  const std::string name(block_name);
+  const GLuint block = glGetProgramResourceIndex(renderer_id_, GL_UNIFORM_BLOCK, name.c_str());
+  if (block == GL_INVALID_INDEX) {
+    return std::nullopt;
   }
 
-  KEN_CORE_DEBUG("Adding new uniform location for '{0}' = {1}", name, location);
-  return location;
+  const auto [size, count] =
+      resource_properties<2>(renderer_id_, GL_UNIFORM_BLOCK, block, {GL_BUFFER_DATA_SIZE, GL_NUM_ACTIVE_VARIABLES});
+  UniformBlockLayout layout{.size = static_cast<std::size_t>(size), .members = {}};
+  layout.members.reserve(static_cast<std::size_t>(count));
+
+  std::vector<GLint> variables(static_cast<std::size_t>(count));
+  constexpr GLenum kVariables = GL_ACTIVE_VARIABLES;
+  glGetProgramResourceiv(renderer_id_, GL_UNIFORM_BLOCK, block, 1, &kVariables, count, nullptr, variables.data());
+
+  for (const GLint variable : variables) {
+    const auto index = static_cast<GLuint>(variable);
+    const auto [type, offset, stride, name_len] =
+        resource_properties<4>(renderer_id_, GL_UNIFORM, index, {GL_TYPE, GL_OFFSET, GL_MATRIX_STRIDE, GL_NAME_LENGTH});
+
+    std::string member(static_cast<std::size_t>(name_len), '\0');
+    glGetProgramResourceName(renderer_id_, GL_UNIFORM, index, name_len, nullptr, member.data());
+    member.pop_back();  // the terminating zero
+    layout.members.push_back({.name          = std::move(member),
+                              .type          = uniform_type_of(type),
+                              .offset        = static_cast<std::size_t>(offset),
+                              .matrix_stride = static_cast<std::size_t>(stride)});
+  }
+  return layout;
 }
 
 void OpenglShader::bind_uniform_block(std::string_view block_name, ShaderStage /*stage*/, std::uint32_t binding) const {

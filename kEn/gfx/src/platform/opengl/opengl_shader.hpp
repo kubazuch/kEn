@@ -2,8 +2,10 @@
 
 #include <glad/gl.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -134,6 +136,19 @@ class OpenglShader final : public Shader {
 
   // <Uniforms>
 
+  [[nodiscard]] UniformLocation find_uniform(std::string_view name) const override {
+    return static_cast<UniformLocation>(cached_location(name).location);
+  }
+
+  void set_uniform_any(UniformLocation location, const UniformValue& value) const override {
+    if (location != UniformLocation::None) {
+      std::visit([&](const auto& x) { kEn::set_uniform(renderer_id_, static_cast<GLint>(location), x); }, value);
+    }
+  }
+
+  [[nodiscard]] std::optional<std::uint32_t> texture_slot(std::string_view sampler) const override;
+  [[nodiscard]] std::optional<UniformBlockLayout> uniform_block(std::string_view block_name) const override;
+
   void set_uniform_any(std::string_view name, const UniformValue& value) const override {
     std::visit(
         [&](auto const& x) {
@@ -207,13 +222,19 @@ class OpenglShader final : public Shader {
    * @param name Uniform name as declared in the shader.
    * @return Location, or -1 if not found/active.
    *
-   * @note Caches lookups in @ref uniform_locations_ to avoid repeated driver queries.
+   * @note Logs a warning the first time a uniform is not found.
    */
   GLint uniform_location(std::string_view name) const;
 
- private:
+  struct CachedLocation {
+    GLint location  = -1;
+    bool was_logged = false;
+  };
+
+  CachedLocation& cached_location(std::string_view name) const;
+
   std::uint32_t renderer_id_;
-  mutable std::unordered_map<std::string, GLint, StringHash, std::equal_to<>> uniform_locations_;
+  mutable std::unordered_map<std::string, CachedLocation, StringHash, std::equal_to<>> uniform_locations_;
   mutable std::unordered_map<GLuint, GLuint> uniform_block_bindings_;
   std::string name_;
 };

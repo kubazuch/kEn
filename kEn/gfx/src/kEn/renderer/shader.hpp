@@ -1,9 +1,13 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include <mEn.hpp>
 
@@ -56,6 +60,31 @@ using enum ShaderStage;
  */
 using UniformValue = std::variant<bool, int, uint32_t, float, mEn::Vec2, mEn::Vec3, mEn::Vec4, mEn::Mat3, mEn::Mat4>;
 
+/** @brief Types of uniforms, in the order of @ref UniformValue. */
+enum class UniformType : std::uint8_t { Bool, Int, UInt, Float, Vec2, Vec3, Vec4, Mat3, Mat4, Other };
+
+static_assert(std::variant_size_v<UniformValue> == static_cast<std::size_t>(UniformType::Other));
+
+[[nodiscard]] constexpr UniformType uniform_type(const UniformValue& value) {
+  return static_cast<UniformType>(value.index());
+}
+
+/** @brief Where a uniform is in one shader, see Shader::find_uniform(). */
+// NOLINTNEXTLINE(performance-enum-size): holds any location, not only the named one
+enum class UniformLocation : std::int32_t { None = -1 /**< The shader does not use the uniform. */ };
+
+struct UniformBlockMember {
+  std::string name; /**< "struct.member" for a member of a struct. */
+  UniformType type{};
+  std::size_t offset        = 0;
+  std::size_t matrix_stride = 0; /**< Bytes between columns. */
+};
+
+struct UniformBlockLayout {
+  std::size_t size = 0;
+  std::vector<UniformBlockMember> members;
+};
+
 /**
  * @brief Variant of supported uniform array types.
  *
@@ -88,11 +117,27 @@ class Shader {
    * Allows deleting backend implementations via a Shader pointer.
    */
   virtual ~Shader() = default;
+  DELETE_COPY_MOVE(Shader);
+
+  /** @brief Never reused, unlike the address. */
+  [[nodiscard]] std::uint64_t id() const noexcept { return id_; }
 
   /** @brief Return the platform-native GPU program handle. */
   [[nodiscard]] virtual std::uintptr_t native_handle() const noexcept = 0;
 
   // <Uniforms>
+
+  /** @brief Returns a location for this shader only; None if the uniform is unused or in a uniform block. */
+  [[nodiscard]] virtual UniformLocation find_uniform(std::string_view name) const = 0;
+
+  /** @brief Sets a uniform by location; does nothing for UniformLocation::None. */
+  virtual void set_uniform_any(UniformLocation location, const UniformValue& value) const = 0;
+
+  /** @brief Returns the slot for RenderContext::bind_texture(), if the shader uses the sampler. */
+  [[nodiscard]] virtual std::optional<std::uint32_t> texture_slot(std::string_view sampler) const = 0;
+
+  /** @brief Returns the layout of a block, if the shader uses it. Slow: asks the driver for every member. */
+  [[nodiscard]] virtual std::optional<UniformBlockLayout> uniform_block(std::string_view block_name) const = 0;
 
   /**
    * @brief Set a uniform by name using a type-erased value.
@@ -125,6 +170,11 @@ class Shader {
   template <class T>
   void set_uniform(std::string_view name, const T& value) const {
     set_uniform_any(name, UniformValue{value});
+  }
+
+  template <class T>
+  void set_uniform(UniformLocation location, const T& value) const {
+    set_uniform_any(location, UniformValue{value});
   }
 
   /**
@@ -177,6 +227,12 @@ class Shader {
   /** @brief Directory of the shaders relative to the working directory. */
   KEN_DEPRECATED("use Device::files() with kShaderDirectory")
   static constexpr std::string_view kShaderPath = "assets/shaders";
+
+ protected:
+  Shader();
+
+ private:
+  std::uint64_t id_;
 };
 
 }  // namespace kEn

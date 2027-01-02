@@ -28,6 +28,7 @@
 #include <kEn/core/transform.hpp>
 #include <kEn/renderer/device.hpp>
 #include <kEn/renderer/material.hpp>
+#include <kEn/renderer/phong.hpp>
 #include <kEn/renderer/renderer.hpp>
 #include <kEn/renderer/scene_renderer.hpp>
 #include <kEn/renderer/shader.hpp>
@@ -47,20 +48,23 @@ namespace {
 void load_material_textures(kEn::Device& device, const aiMaterial* mat, kEn::Material& material,
                             const kEn::SamplerDesc& sampler, const std::filesystem::path& directory,
                             std::uint32_t mip_levels) {
-  static constexpr std::pair<kEn::TextureType, aiTextureType> kTypes[] = {
-      {kEn::TextureType::Diffuse, aiTextureType_DIFFUSE},
-      {kEn::TextureType::Height, aiTextureType_HEIGHT},
-      {kEn::TextureType::Normal, aiTextureType_NORMALS},
-      {kEn::TextureType::Specular, aiTextureType_SPECULAR},
+  static constexpr std::pair<kEn::MaterialTexture, aiTextureType> kSlots[] = {
+      {kEn::phong::kDiffuseMap, aiTextureType_DIFFUSE},
+      {kEn::phong::kHeightMap, aiTextureType_HEIGHT},
+      {kEn::phong::kNormalMap, aiTextureType_NORMALS},
+      {kEn::phong::kSpecularMap, aiTextureType_SPECULAR},
   };
 
-  for (const auto& [type, ai_type] : kTypes) {
-    for (unsigned int i = 0; i < mat->GetTextureCount(ai_type); ++i) {
+  for (const auto& [slot, ai_type] : kSlots) {
+    if (const unsigned int count = mat->GetTextureCount(ai_type); count > 0) {
+      if (count > 1) {
+        KEN_CORE_WARN("Material '{}' has {} textures for '{}', only the first is used", mat->GetName().C_Str(), count,
+                      slot.label.empty() ? slot.sampler : slot.label);
+      }
       aiString str;
-      mat->GetTexture(ai_type, i, &str);
-      const std::shared_ptr<kEn::Texture> texture = device.create_texture(
-          absolute(directory / kEn::util::path_from_utf8(str.C_Str())), sampler, kEn::TextureFormat::RGBA8, mip_levels);
-      material.set_texture(type, texture, i);
+      mat->GetTexture(ai_type, 0, &str);
+      material.set(slot, device.create_texture(absolute(directory / kEn::util::path_from_utf8(str.C_Str())), sampler,
+                                               kEn::TextureFormat::RGBA8, mip_levels));
     }
   }
 }
@@ -164,8 +168,7 @@ void generate_mikktspace(std::vector<kEn::Vertex>& vertices, std::vector<std::ui
   }
 }
 
-kEn::Mesh process_mesh(kEn::Device& device, const aiMesh* mesh, const aiScene* scene, const kEn::SamplerDesc& sampler,
-                       const std::filesystem::path& directory) {
+kEn::Mesh process_mesh(kEn::Device& device, const aiMesh* mesh, std::shared_ptr<kEn::Material> material) {
   // Vertices
   std::vector<kEn::Vertex> vertices;
   vertices.reserve(mesh->mNumVertices);
@@ -225,33 +228,35 @@ kEn::Mesh process_mesh(kEn::Device& device, const aiMesh* mesh, const aiScene* s
     generate_mikktspace(vertices, indices);
   }
 
-  // Material
-  const aiMaterial* mat = scene->mMaterials[mesh->mMaterialIndex];
+  return {device, mesh->mName.C_Str(), vertices, indices, std::move(material)};
+}
 
+std::shared_ptr<kEn::Material> load_material(kEn::Device& device, const aiMaterial* mat,
+                                             const kEn::SamplerDesc& sampler, const std::filesystem::path& directory) {
   const auto luminance = [](const aiColor3D& c) { return (0.2126F * c.r) + (0.7152F * c.g) + (0.0722F * c.b); };
 
-  kEn::Material material;
+  auto material = std::make_shared<kEn::Material>(kEn::phong::material());
   aiColor3D color;
   mat->Get(AI_MATKEY_COLOR_AMBIENT, color);
-  material.ambient_factor = luminance(color);
+  material->set(kEn::phong::kAmbient, luminance(color));
   mat->Get(AI_MATKEY_COLOR_DIFFUSE, color);
-  material.diffuse_factor = luminance(color);
+  material->set(kEn::phong::kDiffuse, luminance(color));
   mat->Get(AI_MATKEY_COLOR_SPECULAR, color);
-  material.specular_factor = luminance(color);
-  mat->Get(AI_MATKEY_SHININESS, material.shininess_factor);
-  material.shininess_factor = std::max(material.shininess_factor, 1.F);
+  material->set(kEn::phong::kSpecular, luminance(color));
+  float shininess = kEn::phong::kShininess.value;
+  mat->Get(AI_MATKEY_SHININESS, shininess);
+  material->set(kEn::phong::kShininess, std::max(shininess, 1.F));
   mat->Get(AI_MATKEY_COLOR_EMISSIVE, color);
-  material.emissive = luminance(color) > 0.F;
+  material->set(kEn::phong::kEmissive, luminance(color) > 0.F);
 
   std::uint32_t mip_levels = kEn::kFullMipChain;
   if (mat->GetTextureCount(aiTextureType_OPACITY) > 0) {
-    mip_levels           = 1;
-    material.transparent = true;
+    mip_levels            = 1;
+    material->transparent = true;
   }
 
-  load_material_textures(device, mat, material, sampler, directory, mip_levels);
-
-  return {device, mesh->mName.C_Str(), vertices, indices, material};
+  load_material_textures(device, mat, *material, sampler, directory, mip_levels);
+  return material;
 }
 
 }  // namespace
@@ -309,15 +314,21 @@ void Model::load_model(Device& device, const std::filesystem::path& path, const 
     throw std::runtime_error(importer.GetErrorString());
   }
 
-  process_node(device, scene->mRootNode, scene, sampler, path.parent_path());
+  std::vector<std::shared_ptr<Material>> materials(scene->mNumMaterials);
+  process_node(device, scene->mRootNode, scene, sampler, path.parent_path(), materials);
 }
 
 void Model::process_node(Device& device, aiNode* node, const aiScene* scene, const SamplerDesc& sampler,
-                         const std::filesystem::path& directory) {
+                         const std::filesystem::path& directory, std::span<std::shared_ptr<Material>> materials) {
   for (unsigned int i = 0; i < node->mNumMeshes; ++i) {
     const aiMesh* mesh = scene->mMeshes[node->mMeshes[i]];
-    Mesh processed     = process_mesh(device, mesh, scene, sampler, directory);
-    if (processed.material.transparent) {
+    auto& material     = materials[mesh->mMaterialIndex];
+    if (!material) {
+      material = load_material(device, scene->mMaterials[mesh->mMaterialIndex], sampler, directory);
+    }
+
+    Mesh processed = process_mesh(device, mesh, material);
+    if (material->transparent) {
       transparent_meshes_.push_back(std::move(processed));
     } else {
       opaque_meshes_.push_back(std::move(processed));
@@ -325,7 +336,7 @@ void Model::process_node(Device& device, aiNode* node, const aiScene* scene, con
   }
 
   for (unsigned int i = 0; i < node->mNumChildren; ++i) {
-    process_node(device, node->mChildren[i], scene, sampler, directory);
+    process_node(device, node->mChildren[i], scene, sampler, directory, materials);
   }
 }
 

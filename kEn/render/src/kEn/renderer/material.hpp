@@ -1,127 +1,159 @@
 #pragma once
 
-#include <array>
+#include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <span>
+#include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
 #include <vector>
 
-#include <mEn.hpp>
-
-#include <kEn/renderer/texture.hpp>
+#include <kEn/renderer/shader.hpp>
 
 /** @file
  *  @ingroup ken
+ *  @brief Surface descriptions with any parameters and textures a shader needs.
  */
 
 namespace kEn {
 
+struct MutableBuffer;
+struct UniformBuffer;
 class RenderContext;
-class Shader;
+class Texture;
+
+/** @brief Names a parameter of a @ref Material. */
+template <class T>
+  requires std::constructible_from<UniformValue, std::in_place_type_t<T>, const T&>
+struct MaterialParam {
+  std::string_view name; /**< "struct.member" for a member of a struct. */
+  T value{};             /**< Returned by Material::get() while not set. */
+  std::string_view label;
+  float min = 0.F; /**< Range in the editor only. */
+  float max = 1.F;
+};
+
+/** @brief Names a texture of a @ref Material. */
+struct MaterialTexture {
+  std::string_view sampler; /**< Needs its own `layout(binding = n)` in the shader. */
+  std::string_view present; /**< Optional bool parameter, true if there is a texture. */
+  std::string_view label;
+};
 
 /**
- * @brief Strongly-typed texture semantic category.
- */
-enum class TextureType : std::uint8_t { Diffuse, Height, Normal, Specular, Count };
-
-namespace texture_type {
-
-/** @brief C++20 convenience: brings enumerators into `kEn::texture_type` namespace. */
-using enum TextureType;
-
-namespace detail {
-
-inline constexpr util::EnumMap kNames{{
-    std::pair{Diffuse, "diffuse"},
-    std::pair{Height, "height"},
-    std::pair{Normal, "normal"},
-    std::pair{Specular, "specular"},
-}};
-
-}  // namespace detail
-
-/**
- * @brief Get a stable, human-readable name for a texture type.
- * @param type Texture type enum value.
- * @return A string view describing the type (e.g. @c "diffuse").
- */
-[[nodiscard]] constexpr std::string_view name_of(TextureType type) noexcept { return detail::kNames[type]; }
-
-}  // namespace texture_type
-
-/**
- * @brief Phong-shaded surface description passed to a @ref Shader.
+ * @brief Parameters and textures for the block "Material" and the samplers of a shader; see phong.hpp for an example.
  *
- * Stores per-type texture arrays alongside scalar Phong coefficients and
- * surface flags. Call @ref apply to upload uniforms and activate texture
- * units in a single step before drawing.
+ * A shader ignores what it does not declare, and reads zero for what is not set. Values are uploaded only after a
+ * change, so share one material between objects that look the same. Release it before the device.
  */
 class Material {
  public:
-  Material() = default;
+  static constexpr std::uint32_t kBinding      = 13;  // reserved
+  static constexpr std::string_view kBlockName = "Material";
 
-  /**
-   * @brief Assign a texture to a slot within a given type array.
-   *
-   * Textures must be added in ascending @p id order; gaps are not allowed.
-   * Assigning to an existing @p id replaces it; assigning to `id == size`
-   * appends.
-   *
-   * @param type    Semantic category (e.g. @c TextureType::Diffuse).
-   * @param texture Shared ownership of the texture to store.
-   * @param id      Index within the type's array (default 0).
-   * @throws std::runtime_error if @p id skips beyond the current array size.
-   */
-  void set_texture(TextureType type, std::shared_ptr<Texture> texture, std::size_t id = 0);
+  struct Parameter {
+    std::string name;
+    std::string label;
+    UniformValue value;
+    float min;
+    float max;
+  };
 
-  /**
-   * @brief Retrieve a texture by type and index.
-   *
-   * @param type Semantic category.
-   * @param id   Index within the type's array (default 0).
-   * @return Shared pointer to the stored texture.
-   * @throws std::out_of_range if @p id is out of range for the given @p type.
-   */
-  [[nodiscard]] std::shared_ptr<Texture> texture(TextureType type, std::size_t id = 0) const;
+  struct TextureSlot {
+    std::string sampler;
+    std::string present;
+    std::string label;
+    std::shared_ptr<Texture> texture; /**< Null after the texture was removed. */
+  };
 
-  /**
-   * @brief Return the number of textures stored for a given @p type.
-   *
-   * @param type Semantic category.
-   * @return Number of textures in the type's array (0 if none have been set).
-   */
-  [[nodiscard]] std::size_t texture_count(TextureType type) const noexcept;
-
-  /**
-   * @brief Upload Phong uniforms and bind all textures to consecutive units.
-   *
-   * Uploads `<name>.ka/kd/ks/m/emissive/surface_color` and one sampler
-   * uniform per stored texture, then activates each texture unit via
-   * @p context. Texture units are assigned in @ref TextureType declaration
-   * order (AmbientOcclusion first, Specular last).
-   *
-   * @param shader  Target shader program.
-   * @param context The active RenderContext to route texture binding through.
-   * @param name    GLSL struct name prefix (default @c "u_Material").
-   */
-  void apply(Shader& shader, RenderContext& context, std::string_view name = "u_Material") const;
-
-  float ambient_factor   = 0.5F;
-  float diffuse_factor   = 0.5F;
-  float specular_factor  = 0.5F;
-  float shininess_factor = 50.F;
-
-  mEn::Vec3 surface_color = mEn::Vec3(1.F, 1.F, 1.F);
-
-  bool transparent = false;
-  bool emissive    = false;
-
- private:
-  [[nodiscard]] static constexpr std::size_t to_index(TextureType type) noexcept {
-    return static_cast<std::size_t>(type);
+  template <class T>
+  void set(const MaterialParam<T>& param, const std::type_identity_t<T>& value) {
+    set_parameter({.name  = std::string(param.name),
+                   .label = std::string(param.label.empty() ? param.name : param.label),
+                   .value = value,
+                   .min   = param.min,
+                   .max   = param.max});
   }
 
-  std::array<std::vector<std::shared_ptr<Texture>>, static_cast<std::size_t>(TextureType::Count)> textures_;
+  template <class T>
+  [[nodiscard]] T get(const MaterialParam<T>& param) const {
+    const Parameter* parameter = find_parameter(param.name);
+    const T* value             = parameter != nullptr ? std::get_if<T>(&parameter->value) : nullptr;
+    return value != nullptr ? *value : param.value;
+  }
+
+  /** @brief Sets a texture, or removes it if @p texture is null. */
+  void set(const MaterialTexture& slot, std::shared_ptr<Texture> texture);
+
+  [[nodiscard]] std::shared_ptr<Texture> get(const MaterialTexture& slot) const;
+
+  [[nodiscard]] std::span<const Parameter> parameters() const { return parameters_; }
+
+  [[nodiscard]] std::span<const TextureSlot> textures() const { return textures_; }
+
+  /** @brief Changes a value of @ref parameters(); the type must stay the same. */
+  void set_value(std::size_t index, const UniformValue& value);
+
+  /** @brief Uploads the parameters if they changed, and binds everything for draws with @p shader. */
+  void apply(const Shader& shader, RenderContext& context) const;
+
+  bool transparent = false; /**< Draw after the opaque objects. */
+
+ private:
+  /** @brief Reflection of one shader, and the buffer in the layout of its block. */
+  struct ShaderBinding {
+    struct Member {
+      std::size_t source;  // index of the parameter or texture
+      bool is_present_flag;
+      std::size_t offset;
+      std::size_t matrix_stride;
+    };
+    struct Sampler {
+      std::size_t source;
+      std::uint32_t slot;
+    };
+
+    std::uint64_t shader;
+    std::uint64_t version;  // of the values in the buffer
+    std::vector<std::byte> bytes;
+    std::vector<Member> members;
+    std::vector<Sampler> samplers;
+    std::shared_ptr<MutableBuffer> data;
+    std::shared_ptr<UniformBuffer> buffer;  // null if the shader has no block
+  };
+
+  /** @brief Bindings of one material; not copied with it. */
+  struct ShaderBindings {
+    ShaderBindings()  = default;
+    ~ShaderBindings() = default;
+    ShaderBindings(const ShaderBindings& /*other*/) {}
+    ShaderBindings& operator=(const ShaderBindings& other) {
+      if (this != &other) {
+        items.clear();
+      }
+      return *this;
+    }
+    ShaderBindings(ShaderBindings&&) noexcept            = default;
+    ShaderBindings& operator=(ShaderBindings&&) noexcept = default;
+
+    std::vector<ShaderBinding> items;
+  };
+
+  void set_parameter(Parameter parameter);
+  [[nodiscard]] const Parameter* find_parameter(std::string_view name) const;
+
+  [[nodiscard]] ShaderBinding& binding_for(const Shader& shader, RenderContext& context) const;
+  [[nodiscard]] ShaderBinding create_binding(const Shader& shader, RenderContext& context) const;
+  void upload(ShaderBinding& binding) const;
+
+  std::vector<Parameter> parameters_;
+  std::vector<TextureSlot> textures_;
+  std::uint64_t version_ = 1;  // increased by every change of a value
+  mutable ShaderBindings bindings_;
 };
 
 }  // namespace kEn

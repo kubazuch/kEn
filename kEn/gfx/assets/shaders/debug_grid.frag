@@ -1,12 +1,13 @@
 #version 450 core
 
+#include "camera"
+
 in vec3 v_Pos;
 in flat int v_Plane;
 in flat float v_Radius;
 
 layout(location = 0) out vec4 o_Color;
 
-uniform vec3 u_CameraPos;
 uniform float u_CellSize;
 uniform float u_MinCellPixels;
 uniform vec4 u_MajorColor;

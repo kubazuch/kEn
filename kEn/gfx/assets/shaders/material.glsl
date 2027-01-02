@@ -1,7 +1,7 @@
 #pragma once
 
-const int MAX_TEXTURES = 5;
-
+// The parameters of phong.hpp, used as
+//   layout(std140) uniform Material { material u_Material; };
 struct material {
   float ka;
   float kd;
@@ -12,8 +12,8 @@ struct material {
 
   bool emissive;
 
-  int diffuse_count;
-  int height_count;
-  int normal_count;
-  int specular_count;
+  bool has_diffuse_map;
+  bool has_height_map;
+  bool has_normal_map;
+  bool has_specular_map;
 };

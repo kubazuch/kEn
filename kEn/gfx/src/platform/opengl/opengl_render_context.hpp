@@ -53,6 +53,10 @@ inline constexpr auto kOpenglRenderModes = util::make_enum_map<GLenum>({
  */
 class OpenglRenderContext final : public RenderContext {
  public:
+  explicit OpenglRenderContext(Device& device) : device_(&device) {}
+
+  [[nodiscard]] Device& device() const override { return *device_; }
+
   void init(bool enable_debug) override;
 
   void set_clear_color(const mEn::Vec4& color) override;
@@ -102,6 +106,8 @@ class OpenglRenderContext final : public RenderContext {
   [[nodiscard]] std::size_t max_tessellation_level() const override;
 
  private:
+  Device* device_;
+
   /** @brief Lazily cached result of querying @c GL_MAX_TESS_GEN_LEVEL. */
   mutable std::optional<std::size_t> max_tessellation_level_;
 };

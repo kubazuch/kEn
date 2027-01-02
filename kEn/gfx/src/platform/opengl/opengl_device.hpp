@@ -51,7 +51,7 @@ class OpenglDevice final : public Device {
  private:
   std::unique_ptr<OpenglHeadlessWindow> headless_window_;  // first: its context must outlive the resources below
   OpenglSwapChain swap_chain_;
-  OpenglRenderContext render_context_;
+  OpenglRenderContext render_context_{*this};
   std::unordered_map<std::filesystem::path, std::shared_ptr<Texture>> loaded_textures_;
   ShaderLibrary shaders_{*this};
 };

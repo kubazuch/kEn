@@ -5,6 +5,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). What a version
 
 ## [Unreleased]
 
+### Breaking
+
+- `Material` holds any parameters and textures instead of a fixed set. `phong.hpp` names those it had before, and an
+  application adds its own in the same way, without changing the engine.
+  - `material.diffuse_factor = x` becomes `material.set(phong::kDiffuse, x)`, and likewise for the other members except
+    `transparent`. `phong::material()` returns a material with the old default values; `Material{}` is empty.
+  - `set_texture(TextureType::Diffuse, t)` becomes `set(phong::kDiffuseMap, t)`. There is one texture per slot;
+    `Model` takes the first of each kind and logs a warning if the file has more.
+  - In shaders, `uniform material u_Material;` becomes `layout(std140) uniform Material { material u_Material; };`, and
+    `u_Material_diffuse[0]` becomes `layout(binding = 0) uniform sampler2D u_DiffuseMap;` with a binding of its own for
+    each sampler. `u_Material.diffuse_count > 0` becomes `u_Material.has_diffuse_map`, and `MAX_TEXTURES` is gone.
+    Shaders whose `u_Material` is set with `set_uniform()` need no change.
+- `Mesh::material` is a `std::shared_ptr<Material>`. Meshes with the same material in the file share it, so a change
+  affects all of them; assign a copy to change a single one.
+
+### Added
+
+- `#include "camera"` gives a shader the camera and the ambient colour of the `SceneRenderer`.
+- `Shader::find_uniform()`, `texture_slot()`, `uniform_block()` and `id()`, and `RenderContext::device()`.
+- The material editor shows every parameter, including those of the application.
+
+### Changed
+
+- Materials and the camera are kept in uniform buffers and uploaded only when they change. Drawing a mesh with three
+  textures takes about 0.15 us of CPU time instead of 2.6 us.
+- The uniform buffer bindings 12 and 13 belong to the engine.
+- `SceneRenderer` and used materials must be destroyed before the `Device`.
+
+### Deprecated
+
+- Shaders that declare `u_V`, `u_P`, `u_VP`, `u_CameraPos` or `u_Ambient` as separate uniforms for `SceneRenderer`. Use
+  `#include "camera"`, which needs `#version 420` or newer. A warning names each such shader.
+
 ## [0.15.0] - 2027-01-01
 
 ### Added
