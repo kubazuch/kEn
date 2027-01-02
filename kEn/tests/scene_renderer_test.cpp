@@ -4,6 +4,7 @@
 #include <memory>
 #include <string_view>
 
+#include <mEn/functions/matrix_transform.hpp>
 #include <mEn/fwd.hpp>
 
 #include <kEn/core/scoped_instance.hpp>
@@ -75,6 +76,8 @@ class SceneRendererTest : public ::testing::Test {
     target_          = device_->create_framebuffer(spec);
     device_->context().set_render_target(*target_);
     device_->context().set_viewport(0, 0, 1, 1);
+    // Alpha carries a value as well
+    device_->context().set_blend_state(*device_->create_blend_state({.blend_enabled = false}));
   }
 
   /** @brief Draws a triangle over the whole target and returns what the shader was given. */
@@ -117,6 +120,31 @@ TEST_F(SceneRendererTest, InstancesKeepTheirOwnCameraAndLights) {
   first.remove_light(light);
   first.begin_scene({3.F, 0.F, 0.F}, identity, identity);
   expect_probe(draw(first), 0.25F, 3.F, 0.F);
+}
+
+TEST_F(SceneRendererTest, CameraBlockHoldsTheCameraOfEachInstance) {
+  const auto probe = device_->create_shader("camera_probe");
+  const auto shows = [&](kEn::SceneRenderer& renderer) {
+    renderer.submit(*probe, *triangle_);
+    return target_->read_pixel<mEn::Vec4>(0, 0, 0);
+  };
+  const auto moved = [](float x) { return mEn::translate(mEn::Mat4(1.F), {x, 0.F, 0.F}); };
+
+  kEn::SceneRenderer first(device_->context());
+  kEn::SceneRenderer second(device_->context());
+  first.set_ambient({0.25F, 0.F, 0.F});
+  first.begin_scene({1.F, 0.F, 0.F}, moved(2.F), moved(3.F));
+  second.begin_scene({4.F, 0.F, 0.F}, moved(5.F), moved(6.F));
+
+  const auto expect_first = [&](float ambient) {
+    const mEn::Vec4 color = shows(first);
+    expect_probe(color, ambient, 1.F, 32.F);
+    EXPECT_FLOAT_EQ(color.w, 5.F);
+  };
+  expect_first(0.25F);
+  expect_probe(shows(second), 0.F, 4.F, 65.F);
+  first.set_ambient({0.5F, 0.F, 0.F});  // in the middle of a scene
+  expect_first(0.5F);
 }
 
 TEST_F(SceneRendererTest, ModelsNeedNoApplication) {

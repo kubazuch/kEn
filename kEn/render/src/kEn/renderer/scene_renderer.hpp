@@ -7,6 +7,8 @@
  */
 
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <vector>
 
 #include <mEn/mat4.hpp>
@@ -14,15 +16,17 @@
 
 #include <kEn/core/core.hpp>
 #include <kEn/renderer/render_context.hpp>
+#include <kEn/renderer/shader.hpp>
 
 namespace kEn {
 
 class Camera;
 class DirectionalLight;
 class PointLight;
-class Shader;
+struct MutableBuffer;
 class SpotLight;
 class Transform;
+struct UniformBuffer;
 class VertexInput;
 
 /**
@@ -32,8 +36,10 @@ class VertexInput;
  * camera is set for each frame, while the lights and the ambient colour stay until they are changed. Expected calls per
  * frame: `begin_scene -> [prepare] -> submit* -> end_scene`.
  *
- * The uniforms uploaded by the submit functions are `u_V`, `u_P`, `u_VP`, `u_CameraPos` and `u_Ambient`, and `u_M` when
- * a transform is given.
+ * Shaders get the camera and the ambient colour with `#include "camera"`, and a transform as `uniform mat4 u_M`.
+ * Declaring the camera as separate uniforms is deprecated.
+ *
+ * A renderer must be destroyed before the device of its context.
  */
 class SceneRenderer final {
  public:
@@ -41,6 +47,8 @@ class SceneRenderer final {
   explicit SceneRenderer(RenderContext& context) : context_(&context) {}
   ~SceneRenderer() = default;
   DELETE_COPY_MOVE(SceneRenderer);
+
+  static constexpr std::uint32_t kCameraBinding = 12;  // reserved
 
   /** @brief Returns the context this renderer draws through. */
   [[nodiscard]] RenderContext& context() const;
@@ -69,7 +77,10 @@ class SceneRenderer final {
   void remove_light(const SpotLight& light) { std::erase(spot_lights_, &light); }
 
   /** @brief Sets the ambient colour. */
-  void set_ambient(const mEn::Vec3& ambient) { ambient_ = ambient; }
+  void set_ambient(const mEn::Vec3& ambient) {
+    camera_.ambient = ambient;
+    camera_changed_ = true;
+  }
 
   /**
    * @brief Uploads the lights to @p shader.
@@ -98,17 +109,39 @@ class SceneRenderer final {
 
   SceneRenderer() = default;
 
-  /** @brief Uploads the camera and ambient uniforms and binds the shader and the vertex input. */
-  RenderContext& bind(Shader& shader, const VertexInput& vertex_input) const;
+  // The block in camera.glsl
+  struct CameraBlock {
+    mEn::Mat4 view;
+    mEn::Mat4 projection;
+    mEn::Mat4 view_projection;
+    alignas(16) mEn::Vec3 position{};
+    alignas(16) mEn::Vec3 ambient{};
+  };
+
+  struct ShaderInfo {
+    std::uint64_t shader;
+    UniformLocation model;
+    bool has_plain_camera;  // deprecated: the camera in separate uniforms
+  };
+
+  /** @brief Makes the instance behind Renderer draw through @p context. */
+  void set_context(RenderContext& context);
+
+  /** @brief Binds everything a draw needs; @p transform may be null. */
+  RenderContext& bind(Shader& shader, const VertexInput& vertex_input, const Transform* transform);
+
+  void upload_camera();
+  [[nodiscard]] const ShaderInfo& info(const Shader& shader);
 
   RenderContext* context_ = nullptr;  // null only in the instance behind Renderer, until its first begin_scene()
   bool has_camera_        = false;
+  bool camera_changed_    = true;  // since the last upload
 
-  mEn::Mat4 view_;
-  mEn::Mat4 projection_;
-  mEn::Mat4 view_projection_;
-  mEn::Vec3 camera_pos_{};
-  mEn::Vec3 ambient_{};
+  CameraBlock camera_;
+  std::shared_ptr<MutableBuffer> camera_data_;
+  std::shared_ptr<UniformBuffer> camera_buffer_;
+
+  std::vector<ShaderInfo> shaders_;
 
   std::vector<const PointLight*> point_lights_;
   std::vector<const DirectionalLight*> directional_lights_;

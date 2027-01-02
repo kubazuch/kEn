@@ -121,8 +121,9 @@ class Model {
 
  private:
   void load_model(Device& device, const std::filesystem::path& path, const SamplerDesc& sampler, bool flip_uvs);
+  /** @brief Adds the meshes of @p node; @p materials has an entry for each one of the scene, null until it is used. */
   void process_node(Device& device, aiNode* node, const aiScene* scene, const SamplerDesc& sampler,
-                    const std::filesystem::path& directory);
+                    const std::filesystem::path& directory, std::span<std::shared_ptr<Material>> materials);
 
   std::vector<Mesh> opaque_meshes_;
   std::vector<Mesh> transparent_meshes_;

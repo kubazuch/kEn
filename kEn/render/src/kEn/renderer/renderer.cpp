@@ -18,15 +18,15 @@ SceneRenderer& Renderer::default_instance() {
 }
 
 void Renderer::begin_scene(const Camera& camera, RenderContext& ctx) {
-  auto& renderer    = default_instance();
-  renderer.context_ = &ctx;
+  auto& renderer = default_instance();
+  renderer.set_context(ctx);
   renderer.begin_scene(camera);
 }
 
 void Renderer::begin_scene(const mEn::Vec3& camera_pos, const mEn::Mat4& view, const mEn::Mat4& projection,
                            RenderContext& ctx) {
-  auto& renderer    = default_instance();
-  renderer.context_ = &ctx;
+  auto& renderer = default_instance();
+  renderer.set_context(ctx);
   renderer.begin_scene(camera_pos, view, projection);
 }
 

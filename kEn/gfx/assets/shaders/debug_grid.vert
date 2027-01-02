@@ -1,15 +1,13 @@
 #version 450 core
 
+#include "camera"
+
 layout(location = 0) in vec2 a_Corner;
 
 out vec3 v_Pos;
 out flat int v_Plane;  // the axis perpendicular to the grid: 0 = X, 1 = Y, 2 = Z
 out flat float v_Radius;
 
-uniform mat4 u_V;
-uniform mat4 u_P;
-uniform mat4 u_VP;
-uniform vec3 u_CameraPos;
 uniform float u_Radius;
 
 void main() {

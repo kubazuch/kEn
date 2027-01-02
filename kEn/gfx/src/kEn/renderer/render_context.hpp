@@ -20,6 +20,7 @@
 namespace kEn {
 
 struct Buffer;
+class Device;
 class Texture;
 class UniformBuffer;
 class ShaderStorageBuffer;
@@ -85,6 +86,8 @@ using MemoryBarrierBits = util::Flags<MemoryBarrierBit>;
 class RenderContext {
  public:
   virtual ~RenderContext() = default;
+
+  [[nodiscard]] virtual Device& device() const = 0;
 
   /**
    * @brief Initializes the rendering context.

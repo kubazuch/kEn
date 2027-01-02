@@ -47,14 +47,15 @@ struct Vertex {
  * Vertex and index data are uploaded to immutable GPU buffers at construction
  * and the CPU copies are discarded immediately.  The mesh is therefore
  * move-only; copying is deleted because the VAO cannot be duplicated cheaply.
+ * The material is shared: meshes of a model that have the same one in the file use one object.
  *
  * @ref submit applies the material uniforms and issues a single indexed draw
  * call through a @ref SceneRenderer.
  */
 class Mesh {
  public:
-  std::string name;        ///< Debug name from the source asset.
-  kEn::Material material;  ///< Surface description applied before each draw.
+  std::string name;                         ///< Debug name from the source asset.
+  std::shared_ptr<kEn::Material> material;  ///< Surface description applied before each draw; may be shared.
 
   /**
    * @brief Upload vertex and index data to immutable GPU buffers.
@@ -63,14 +64,14 @@ class Mesh {
    * @param mesh_name      Debug name (stored as-is).
    * @param vertices       Vertex data; copied into a GPU buffer and then discarded.
    * @param indices        Index data; copied into a GPU buffer and then discarded.
-   * @param mesh_material  Surface material moved into the mesh.
+   * @param mesh_material  Surface material; must not be null.
    */
   Mesh(Device& device, std::string_view mesh_name, const std::vector<Vertex>& vertices,
-       const std::vector<uint32_t>& indices, kEn::Material mesh_material);
+       const std::vector<uint32_t>& indices, std::shared_ptr<kEn::Material> mesh_material);
 
   /** @brief Creates the mesh on the device of the current Application. */
   Mesh(std::string_view mesh_name, const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices,
-       kEn::Material mesh_material);
+       std::shared_ptr<kEn::Material> mesh_material);
 
   Mesh(const Mesh&)            = delete;
   Mesh& operator=(const Mesh&) = delete;
